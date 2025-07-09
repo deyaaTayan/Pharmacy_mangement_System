@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AdminAuthController;
 
 
 use App\Http\Controllers\PharmacistAuthController;
+use App\Http\Controllers\SupplierController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -37,4 +38,16 @@ Route::prefix('pharmacist')->group(function () {
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('logout', [PharmacistAuthController::class, 'logout']);
     });
+});
+
+
+//----------------------------------------------------------------
+//                     suppliers Routes
+//----------------------------------------------------------------
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('createSupplier', [SupplierController::class, 'create']);
+    Route::post('updateSupplier/{id}', [SupplierController::class, 'update']);
+    Route::get('getAllSuppliers', [SupplierController::class, 'getAllSuppliers']);
+    Route::post('deleteSupplier/{id}', [SupplierController::class, 'deleteSupplier']);
+    Route::get('searchForSuppliers', [SupplierController::class, 'searchForSuppliers']);
 });
