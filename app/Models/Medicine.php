@@ -11,6 +11,7 @@ class Medicine extends Model
         'trade_name',
         'manufacturer_name',
         'barcode',
+        'selling_price',
         'type',
         'dose'
     ];

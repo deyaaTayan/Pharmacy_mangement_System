@@ -11,10 +11,10 @@ return new class extends Migration
     {
         Schema::create('purchase_invoices', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->nullable()->constrained('users')->onDelete('set null');
+            $table->foreignId('user_id')->nullable()->constrained('users')->onDelete('restrict');
             $table->foreignId('supplier_id')->nullable()->constrained('suppliers')->onDelete('set null');
             $table->dateTime('date');
-            $table->string('invoice_number')->unique();
+            $table->string('invoice_number')->nullable();
             $table->double('total_price');
             $table->timestamps();
         });

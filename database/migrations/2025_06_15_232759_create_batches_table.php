@@ -13,12 +13,10 @@ return new class extends Migration
             $table->id();
             $table->foreignId('medicine_id')->constrained('medicines')->onDelete('restrict'); // not allowed to delete medicine if it has batches 
             $table->foreignId('purchase_invoice_id')->constrained('purchase_invoices')->onDelete('restrict'); // not allowed to delete invoice if it has batch
-            $table->string('batch_number');
+            $table->string('batch_number')->nullable();
             $table->integer('quantity');
             $table->double('purchase_price');
             $table->date('expiration_date');
-            
-
             
             $table->timestamps();
         });

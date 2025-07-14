@@ -15,7 +15,7 @@ class SupplierResource extends JsonResource
             'name' => $this->name,
             'phone' => $this->phone,
             'address' => $this->address,
-            'creation_date' => $this->created_at->format('Y-m-d : h-i')
+            'creation_date' => $this->created_at->format('Y-m-d:h-i')
         ];
     }
 }

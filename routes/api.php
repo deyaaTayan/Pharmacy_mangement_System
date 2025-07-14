@@ -5,7 +5,9 @@ use App\Http\Controllers\Admin\AdminAuthController;
 
 
 use App\Http\Controllers\PharmacistAuthController;
+use App\Http\Controllers\PurchaseInvoiceController;
 use App\Http\Controllers\SupplierController;
+use App\Models\PurchaseInvoice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -51,3 +53,15 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('deleteSupplier/{id}', [SupplierController::class, 'deleteSupplier']);
     Route::get('searchForSuppliers', [SupplierController::class, 'searchForSuppliers']);
 });
+
+
+//----------------------------------------------------------------
+//                     Purchase Invoices Routes
+//----------------------------------------------------------------
+
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('createPurchaseInvoice' , [PurchaseInvoiceController::class , 'createPurchaseInvoice']);
+    
+});
+

@@ -10,7 +10,7 @@ use Illuminate\Validation\Rule;
 
 class SupplierController extends Controller
 {
-
+    
     public function create(Request $request)
     {
 
