@@ -18,10 +18,12 @@ class PurchaseInvoiceResource extends JsonResource
             'items' =>  $this->batches->map(function($batch){
                 return [
                     'medicine_id' => $batch->medicine->id ,
+                    'barcode' => $batch->medicine->barcode ,
                     'trade_name' => $batch->medicine->trade_name ,
                     'dose' => $batch->medicine->dose ,
                     'quantity_of_medicine' => $batch->medicine->quantity ,
                     'batch_id' => $batch->id ,
+                    'batch_number' => $batch->batch_number ,
                     'quantity_of_batch' => $batch->quantity ,
                     'purchase_price' => $batch->purchase_price ,
                     'expiration_date' => $batch->expiration_date ,

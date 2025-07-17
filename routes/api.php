@@ -59,7 +59,6 @@ Route::middleware('auth:sanctum')->group(function () {
 //                     Purchase Invoices Routes
 //----------------------------------------------------------------
 
-
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('createPurchaseInvoice', [PurchaseInvoiceController::class, 'createPurchaseInvoice']);
     Route::get('showAllPurchaseInvoices', [PurchaseInvoiceController::class, 'showAllPurchaseInvoices']);
@@ -72,11 +71,8 @@ Route::middleware('auth:sanctum')->group(function () {
     // 4 api to edit th purchase invoice :
     // to edit purchase invoice (supplier only)
     Route::post('editPurchaseInvoice/{value}', [PurchaseInvoiceController::class , 'editPurchaseInvoice']);
-    
     Route::post('addBatchesToPurchaseInvoice/{value}', [PurchaseInvoiceController::class , 'addBatchesToPurchaseInvoice']);
-
     Route::post('deleteBathesFromInvoice/{value}' , [PurchaseInvoiceController::class , 'deleteBathesFromInvoice']);
-
     Route::post('editBatchesInPurchaseInvoice/{value}' , [PurchaseInvoiceController::class , 'editBatchesInPurchaseInvoice']);
 
 });
