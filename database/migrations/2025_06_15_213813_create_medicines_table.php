@@ -18,6 +18,7 @@ return new class extends Migration
             $table->double('selling_price');
             $table->enum('type' , ['tablet' , 'syrup' , 'injection' , 'ointment' , 'cream' , 'drops']);
             $table->string('dose');
+            $table->integer('quantity');
             $table->timestamps();
         });
     }

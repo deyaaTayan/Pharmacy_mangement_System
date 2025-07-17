@@ -13,7 +13,8 @@ class Medicine extends Model
         'barcode',
         'selling_price',
         'type',
-        'dose'
+        'dose' ,
+        'quantity'
     ];
 
 

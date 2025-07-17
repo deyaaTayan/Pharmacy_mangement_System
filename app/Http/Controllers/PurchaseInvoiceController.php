@@ -2,13 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\addBatchesToPurchaseInvoiceRequest;
 use App\Http\Requests\CreatePurchaseInvoiceRequest;
+use App\Http\Requests\editBatchesInPurchaseInvoiceequest;
+use App\Http\Requests\EditBatchesInPurchaseInvoiceRequest;
+use App\Http\Requests\EditPurchaseInvoiceRequest;
 use App\Http\Resources\PurchaseInvoiceResource;
 use App\Http\Resources\PurchaseInvoiveResource;
 use App\Models\Batch;
 use App\Models\Medicine;
 use App\Models\PurchaseInvoice;
 use App\Models\ScientificName;
+use Carbon\Carbon;
+use Exception;
 use Faker\Provider\Medical;
 use Illuminate\Auth\Events\Validated;
 use Illuminate\Http\Request;
@@ -62,13 +68,14 @@ class PurchaseInvoiceController extends Controller
         return ['duplicate' => false];
     }
 
-    public function generateInvoiceAndBatchNumber($model , $string){
-        $date = now()->format('ymd');
-            $count = $model::whereDate('created_at' , now()->toDateString())->count() ;
-        
-        $number = $count % 100 ;
-        $sequence = str_pad($number , 2 , '0' , STR_PAD_LEFT);
-        return $string .'_'. $date .'_'.$sequence ; 
+    public function generateInvoiceAndBatchNumber($model, $string)
+    {
+        $date = now()->format('YmdH');
+        $count = $model::whereDate('created_at', now()->toDateString())->count();
+
+        $number = $count % 100;
+        $sequence = str_pad($number, 2, '0', STR_PAD_LEFT);
+        return $string . '_' . $date . '_' . $sequence;
     }
 
     // __________________________________________________________________________________________________________//
@@ -89,7 +96,11 @@ class PurchaseInvoiceController extends Controller
 
         $transaction = DB::transaction(function () use ($request, $validated) {
             // create invoice 
-            $invoiceNumber  = $this->generateInvoiceAndBatchNumber(PurchaseInvoice::class , 'PUR_INV') ;
+            do {
+
+                $invoiceNumber  = $this->generateInvoiceAndBatchNumber(PurchaseInvoice::class, 'PUR_INV');
+            } while (PurchaseInvoice::where('invoice_number', $invoiceNumber)->exists());
+
             $purchaseInvoice = PurchaseInvoice::create([
                 'user_id' => $request->user()->id,
                 'supplier_id' => $validated['supplier_id'],
@@ -97,15 +108,18 @@ class PurchaseInvoiceController extends Controller
                 'invoice_number' => $invoiceNumber,
                 'total_price' => 0,
             ]);
-            
+
 
             foreach ($validated['batches'] as $batchData) {
                 // if filled barcode to medicine (if medicine exists)
                 if (!empty($batchData['medicine']['barcode'])) {
                     $barcode = $batchData['medicine']['barcode'];
                     $medicine = Medicine::where('barcode', $barcode)->first();
-                    // if($medicine)
+                    if ($medicine) {
+                        $medicine->selling_price = $batchData['purchase_price'] * 1.1;
+                    }
                 }
+
                 // if medicine not exists :
                 else {
                     // if scientific name exists
@@ -126,7 +140,273 @@ class PurchaseInvoiceController extends Controller
                     // create new medicine
                     if (filled($batchData['medicine']['trade_name'])) {
                         do { // note
-                            $barcode = Str::upper(Str::random(10)) ;
+                            $barcode = Str::upper(Str::random(10));
+                        } while (Medicine::where('barcode', $barcode)->exists());
+
+                        $medicine = Medicine::create([
+                            'scientific_name_id' => $scientificName->id,
+                            'trade_name' => $batchData['medicine']['trade_name'],
+                            'manufacturer_name' => $batchData['medicine']['manufacturer_name'],
+                            'selling_price' => $batchData['purchase_price'] * 1.1 ,
+                            'barcode' => $barcode,
+                            'type' => $batchData['medicine']['type'],
+                            'dose' => $batchData['medicine']['dose'],
+                            'quantity' =>  0
+                        ]);
+                    }
+                }
+                // create batch :
+                if (filled($batchData['expiration_date'])) {
+                    $batchNumber = $this->generateInvoiceAndBatchNumber(Batch::class, 'BH');
+                    $batch = Batch::create([
+                        'medicine_id' => $medicine->id,
+                        'purchase_invoice_id' => $purchaseInvoice->id,
+                        'batch_number' =>  $batchNumber,
+                        'expiration_date' => $batchData['expiration_date'],
+                        'quantity' => $batchData['quantity'],
+                        'purchase_price' => $batchData['purchase_price'],
+                    ]);
+                }
+                $quantityOfMedicine = $medicine->batches->sum('quantity');
+                $medicine->quantity = $quantityOfMedicine;
+                $medicine->save();
+            }
+            $totalPrice = collect($validated['batches'])->sum(
+                fn($b) => $b['purchase_price'] * $b['quantity']
+            );
+            $purchaseInvoice->total_price = $totalPrice;
+            $purchaseInvoice->save();
+
+            return $purchaseInvoice->load(['batches.medicine', 'user']); // user
+        });
+
+        return response()->json([
+            'message' => 'purchase invoices has been created successfully',
+            'purchase invoices' => new PurchaseInvoiceResource($transaction)
+        ]);
+    }
+
+    // __________________________________________________________________________________________________________//
+    public function showAllPurchaseInvoices()
+    {
+        $purchaseInvoices = PurchaseInvoice::with('batches.medicine')->orderBy('created_at', 'desc')
+            ->get();
+        if ($purchaseInvoices->isEmpty()) {
+            return response()->json([
+                'message' => 'No purchase invoices have been created yet !',
+            ], 404);
+        }
+        return response()->json([
+            'message' => 'purchase invoices retrieved successfully !',
+            'purchase_invoices' => PurchaseInvoiceResource::collection($purchaseInvoices),
+        ]);
+    }
+
+    // __________________________________________________________________________________________________________//
+
+    // to show invoice by ID or invoice_number
+    public function showSpecificPurchaseInvoiceDetails($value)
+    {
+        $purchaseInvoice = PurchaseInvoice::where('id', $value)->orWhere('invoice_number', $value)
+            ->with('batches.medicine')->first();
+        if (!$purchaseInvoice) {
+            return response()->json([
+                'message' => 'Purchase invoice not found. make sure that your are sending id or invoice_number correctly',
+            ], 404);
+        }
+
+        $formattedInvoice = [
+
+            'invoice_details' => [
+                'id' => $purchaseInvoice->id,
+                'user' => $purchaseInvoice->user->username,
+                'supplier' => $purchaseInvoice->supplier->name,
+                'invoice_number' => $purchaseInvoice->invoice_number,
+                'date' => $purchaseInvoice->date,
+                'total_price' => $purchaseInvoice->total_price,
+
+                'medicine_details' => $purchaseInvoice->batches->map(function ($batch) {
+                    return [
+                        'medicine_id' => $batch->medicine->id ,
+                        'scientific_name' => $batch->medicine->scientificName->name,
+                        'barcode' => $batch->medicine->barcode,
+                        'trade_name' => $batch->medicine->trade_name,
+                        'manufacturer_name' => $batch->medicine->manufacturer_name,
+                        'type' => $batch->medicine->type,
+                        'dose' => $batch->medicine->dose,
+                        'batch_id' => $batch->id ,
+                        'batch_number' => $batch->batch_number,
+                        'quantity' => $batch->quantity,
+                        'purchase_price' => $batch->purchase_price,
+                        'expiration_date' => $batch->expiration_date,
+                    ];
+                })
+            ]
+        ];
+
+        return response()->json([
+            'message' => 'Purchase invoice retrieved successfully.',
+            'purchase_invoice' => $formattedInvoice,
+        ]);
+    }
+
+
+    // __________________________________________________________________________________________________________//
+
+    // by sending id or invoice number
+    public function deleteAnInvoice(Request $request, $value)
+    {
+        $purchaseInvoice = PurchaseInvoice::with('batches.medicine')->where('id', $value)->orWhere('invoice_number', $value)->first();
+        if (!$purchaseInvoice) {
+            return response()->json([
+                'message' => 'Purchase invoice not found. make sure that your are sending id or invoice_number correctly',
+            ], 404);
+        }
+        try {
+            DB::transaction(function () use ($purchaseInvoice) {
+
+
+                $purchaseInvoice->batches->each(function ($batch) {
+                    $medicine = $batch->medicine;
+
+                    if ($batch->saleInvoiceItems()->exists()) {
+                        throw new Exception("Not allowed to delete an invoice that has batches associated with sale record");
+                    }
+                    $latestBatchOfMedicine = null;
+                    if ($medicine) {
+                        $batch->medicine->quantity =  max(0, $medicine->quantity - $batch->quantity);
+                        $batch->medicine->save();
+                        $batch->delete();
+
+                        $latestBatchOfMedicine = Batch::where('medicine_id', $medicine->id)->where('id', '!=', $batch->id)->latest()->first();
+                    }
+
+
+                    if ($latestBatchOfMedicine) {
+
+                        $medicine->selling_price = $latestBatchOfMedicine->purchase_price * 1.1;
+                    }
+                    $medicine->save();
+                });
+
+                $purchaseInvoice->delete();
+            });
+
+            return response()->json([
+                'message' => 'purchase_invoice and associated batches have been deleted successfully , and the medicines quantity have been updated',
+            ], 200);
+        } catch (Exception $e) {
+            return response()->json([
+                'message' => $e->getMessage()
+            ]);
+        }
+    }
+
+
+    // __________________________________________________________________________________________________________//
+
+    public function editPurchaseInvoice(Request $request, $value)
+    {
+
+        $purchaseInvoice = PurchaseInvoice::with('batches.medicine')->where('id', $value)
+            ->orWhere('invoice_number', $value)
+            ->first();
+
+        if (!$purchaseInvoice) {
+            return response()->json([
+                'message' => 'Purchase invoice not found. make sure that your are sending id or invoice_number correctly'
+            ], 404);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'supplier_id' => ['sometimes', 'integer', 'exists:suppliers,id'],
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'Invalid input',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $validated = $validator->validated();
+
+        if (isset($validated['supplier_id'])) {
+            if ($purchaseInvoice->supplier_id == $validated['supplier_id']) {
+                return response()->json([
+                    'message' => 'No changes were made.',
+                ], 422);
+            }
+
+            $purchaseInvoice->supplier_id = $validated['supplier_id'];
+            $purchaseInvoice->save();
+
+            return response()->json([
+                'message' => 'Purchase invoice updated successfully.',
+                'purchase_invoice' => new PurchaseInvoiceResource($purchaseInvoice),
+            ]);
+        }
+
+        return response()->json([
+            'message' => 'No fields were provided for update.',
+        ]);
+    }
+
+    // __________________________________________________________________________________________________________//
+
+    public function addBatchesToPurchaseInvoice($value, addBatchesToPurchaseInvoiceRequest $request)
+    {
+        $purchaseInvoice = PurchaseInvoice::where('id', $value)
+            ->orWhere('invoice_number', $value)->with('batches.medicine')->first();
+
+        if (!$purchaseInvoice) {
+            return response()->json([
+                'message' => 'Purchase invoice not found. make sure that your are sending id or invoice_number correctly'
+            ], 404);
+        }
+        $validated = $request->validated();
+
+        $duplicate = $this->checkIfTradeNameAndDoseAreDuplicate($validated);
+        if ($duplicate['duplicate']) {
+            return response()->json([
+                'message' => $duplicate['message']
+            ]);
+        }
+
+        $transaction = DB::transaction(function () use ($validated, $purchaseInvoice) {
+
+            foreach ($validated['batches'] as $batchData) {
+                // if medicine exists :
+                if (!empty($batchData['medicine']['barcode'])) {
+                    $medicine = Medicine::where('barcode', $batchData['medicine']['barcode'])->first();
+                    if ($medicine) {
+                        $medicine->selling_price = $batchData['purchase_price'] * 1.1;
+                        $medicine->save();
+                    }
+                } else {
+                    // if medicine not exists :
+                    // and if scientific name exists :
+                    if (!empty($batchData['medicine']['scientific_name_id'])) {
+                        $scientificName = ScientificName::find($batchData['medicine']['scientific_name_id']);
+                    }
+                    // if scientific name not exists :
+                    else {
+                        if (filled($batchData['medicine']['scientific_name']['name'])) {
+                            $scientificName = ScientificName::firstOrCreate(
+                                [
+                                    'name' => $batchData['medicine']['scientific_name']['name']
+                                ],
+                                [
+                                    'warnings' => $batchData['medicine']['scientific_name']['warnings'] ?? null
+                                ]
+                            );
+                        }
+                    }
+                    // else of if medicine not exists => create new medicine :
+                    if (filled($batchData['medicine']['trade_name'])) {
+
+                        do {
+                            $barcode = Str::random(10);
                         } while (Medicine::where('barcode', $barcode)->exists());
 
                         $medicine = Medicine::create([
@@ -137,37 +417,244 @@ class PurchaseInvoiceController extends Controller
                             'barcode' => $barcode,
                             'type' => $batchData['medicine']['type'],
                             'dose' => $batchData['medicine']['dose'],
+                            'quantity' => 0
                         ]);
                     }
                 }
-                // create batch :
                 if (filled($batchData['expiration_date'])) {
-                    $batchNumber = $this->generateInvoiceAndBatchNumber(Batch::class , 'BH');
                     $batch = Batch::create([
                         'medicine_id' => $medicine->id,
                         'purchase_invoice_id' => $purchaseInvoice->id,
-                        'batch_number' =>  $batchNumber,
+                        'batch_number' => $this->generateInvoiceAndBatchNumber(Batch::class, 'BH'),
                         'expiration_date' => $batchData['expiration_date'],
                         'quantity' => $batchData['quantity'],
                         'purchase_price' => $batchData['purchase_price'],
                     ]);
                 }
+
+                $medicine->quantity =  Batch::where('medicine_id', $medicine->id)->sum('quantity');
+                $medicine->save();
             }
-            $totalPrice = collect($validated['batches'])->sum(
-                fn($b) => $b['purchase_price'] * $b['quantity']
+
+            $oldTotalPriceOfInvoice = $purchaseInvoice->total_price;
+
+            $newTotalPriceOfInvoice = collect($validated['batches'])->sum(
+                fn($batch) => $batch['quantity'] * $batch['purchase_price']
             );
-            $purchaseInvoice->total_price = $totalPrice;
+
+            $purchaseInvoice->total_price = $oldTotalPriceOfInvoice + $newTotalPriceOfInvoice;
+            $purchaseInvoice->refresh();
             $purchaseInvoice->save();
-            return $purchaseInvoice->load(['batches.medicine', 'user']);
-        });
+            return $purchaseInvoice;
+        }); // close bracket of transaction 
 
         return response()->json([
-            'message' => 'purchase invoices has been created successfully',
-            'purchase invoices' => new PurchaseInvoiceResource($transaction)
+            'message' => 'batches have been added and the purchase_invoice has been updated successfully ',
+            'purchase_invoice' => new PurchaseInvoiceResource($transaction)
         ]);
     }
 
+    // __________________________________________________________________________________________________________//
 
-    
+    public function deleteBathesFromInvoice($value, Request $request)
+    {
+        $purchaseInvoice = PurchaseInvoice::with('batches.medicine')->where('id', $value)->orWhere('invoice_number', $value)
+            ->first();
 
+        if (!$purchaseInvoice) {
+            return response()->json([
+                'message' => 'Purchase invoice not found. make sure that your are sending id or invoice_number correctly'
+            ], 404);
+        }
+
+        if (!$purchaseInvoice->batches()->exists()) {
+            return response()->json([
+                'message' => 'there are no batches in this invoice'
+            ], 404);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'batches_id' => ['required', 'array', 'min:1'],
+            'batches_id.*' => ['integer', 'exists:batches,id'],
+
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'Invalid input',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $validated = $validator->validated();
+        try {
+            $transaction = DB::transaction(function () use ($validated, $purchaseInvoice) {
+                foreach ($validated['batches_id'] as $batchID) {
+                    $batch = $purchaseInvoice->batches()->where('id', $batchID)->first();
+                    if (!$batch) {
+                        throw new Exception('the batch ID ' . $batchID . ' not correct or not associated to this invoice');
+                    }
+                    if ($batch->saleInvoiceItems()->exists()) {
+                        throw new Exception('the batch ID ' . $batchID . 'belong to sales invoice and not allowed to delete it');
+                    }
+                    $medicine = $batch->medicine;
+
+                    $medicine->quantity = max(0, $medicine->quantity - $batch->quantity);
+
+
+                    $batch->delete();
+
+                    $lastBatchOfMedicine = Batch::where('medicine_id', $medicine->id)
+                        ->latest()->first();
+                    if ($lastBatchOfMedicine) {
+
+                        $medicine->selling_price = $lastBatchOfMedicine->purchase_price * 1.1;
+                    }
+                    $medicine->save();
+                }
+                $purchaseInvoice->refresh();
+                if ($purchaseInvoice->batches->isEmpty()) {
+                    $purchaseInvoice->total_price = 0;
+
+                    // $purchaseInvoice->delete();
+                    // $purchaseInvoice->refresh();
+                    // throw new Exception("you have been delete all batches from this invoice so this invoice deleted ");
+
+
+
+                } else {
+                    $purchaseInvoice->total_price = $purchaseInvoice->batches->sum(
+                        fn($batch) => $batch->quantity * $batch->purchase_price
+                    );
+                }
+
+                $purchaseInvoice->save();
+                $purchaseInvoice->refresh();
+
+
+                return $purchaseInvoice;
+            });
+
+            return response()->json([
+                'message' => 'batches you provide have been deleted and purchase invoice have been updated successfully',
+                'purchase_invoice' => new PurchaseInvoiceResource($transaction)
+            ]);
+        } catch (Exception $e) {
+            return response()->json([
+                'message' => $e->getMessage()
+            ]);
+        }
+    }
+
+    // __________________________________________________________________________________________________________//
+
+    public function editBatchesInPurchaseInvoice(Request $request, $value)
+    {
+
+        $purchaseInvoice = PurchaseInvoice::with(['user', 'supplier', 'batches.medicine'])
+            ->where('id', $value)
+            ->orWhere('invoice_number', $value)->first();
+
+        if (!$purchaseInvoice) {
+            return response()->json([
+                'message' => 'Purchase invoice not found. make sure that your are sending id or invoice_number correctly',
+            ]);
+        }
+
+        $validator = Validator::make($request->all(), [
+            'batches' => ['required', 'array', 'min:1'],
+            'batches.*.id' => ['required', 'integer', 'exists:batches,id'],
+            'batches.*.quantity' => ['sometimes', 'integer', 'min:1', 'max:10000'],
+            'batches.*.purchase_price' => ['sometimes', 'numeric', 'max:1000'],
+            'batches.*.expiration_date' => ['sometimes', 'date', 'after:now'],
+        ]);
+
+
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'Invalid input',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+
+        if ($purchaseInvoice->batches->isEmpty()) {
+            return response()->json([
+                'message' => 'The purchase invoice does not have any batches.'
+            ]);
+        }
+
+        $validated = $validator->validated();
+        try {
+            $transaction = DB::transaction(function () use ($purchaseInvoice, $validated) {
+                $somethingChanged  = false;
+                foreach ($validated['batches'] as $batchData) {
+                    // if send id
+                    $batch = $purchaseInvoice->batches()->where('id', $batchData['id'])->first();
+                    if (!$batch) {
+
+                        throw new Exception("batch ID {$batchData['id']} not belong to this invoice");
+                    }
+
+                    if ($batch->saleInvoiceItems()->exists()) {
+
+                        throw new Exception("cannot delete this batch {$batch->batch_number} because it has sales records !");
+                    }
+
+                    $newData = [];
+
+                    if (isset($batchData['quantity']) && $batchData['quantity'] != $batch->quantity) {
+                        $newData['quantity'] = $batchData['quantity'];
+                    }
+
+                    if (isset($batchData['purchase_price']) && $batchData['purchase_price'] != $batch->purchase_price) {
+                        $newData['purchase_price'] = $batchData['purchase_price'];
+                    }
+
+                    if (
+                        isset($batchData['expiration_date']) &&
+                        Carbon::parse($batchData['expiration_date'])->ne($batch->expiration_date)
+                    ) {
+                        $newData['expiration_date'] = $batchData['expiration_date'];
+                    }
+
+                    $medicine = $batch->medicine;
+                    if (!empty($newData)) {
+                        $batch->update($newData);
+
+                        $medicine->quantity = $medicine->batches()->sum('quantity');
+                        $medicine->selling_price = $batch->purchase_price * 1.1;
+                        $medicine->save();
+                        $somethingChanged  = true;
+                    }
+                }
+
+                if (!$somethingChanged) {
+
+                    throw new Exception("No changes were made.");
+                }
+                $purchaseInvoice->refresh();
+
+                $purchaseInvoice->total_price = $purchaseInvoice->batches->sum(
+                    fn($batch) => $batch['quantity'] * $batch['purchase_price']
+                );
+                $purchaseInvoice->save();
+
+                $purchaseInvoice->refresh();
+
+                return $purchaseInvoice;
+            });
+
+
+            return response()->json([
+                'message' => 'Batches updated successfully.',
+                'purchase_invoice' => new PurchaseInvoiceResource($transaction)
+            ]);
+        } catch (Exception $e) {
+            return response()->json([
+                'message' => $e->getMessage()
+            ]);
+        }
+    }
 }

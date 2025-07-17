@@ -61,7 +61,22 @@ Route::middleware('auth:sanctum')->group(function () {
 
 
 Route::middleware('auth:sanctum')->group(function () {
-    Route::post('createPurchaseInvoice' , [PurchaseInvoiceController::class , 'createPurchaseInvoice']);
-    
-});
+    Route::post('createPurchaseInvoice', [PurchaseInvoiceController::class, 'createPurchaseInvoice']);
+    Route::get('showAllPurchaseInvoices', [PurchaseInvoiceController::class, 'showAllPurchaseInvoices']);
 
+    // this api to show a specific invoice details by sending Id or invoice number
+    Route::get('showSpecificPurchaseInvoiceDetails/{value}', [PurchaseInvoiceController::class, 'showSpecificPurchaseInvoiceDetails']);
+    // this api to delete an invoice by sending (value) => mean ID or invoice_number
+    Route::post('deleteAnInvoice/{value}' , [PurchaseInvoiceController::class , 'deleteAnInvoice'] );
+
+    // 4 api to edit th purchase invoice :
+    // to edit purchase invoice (supplier only)
+    Route::post('editPurchaseInvoice/{value}', [PurchaseInvoiceController::class , 'editPurchaseInvoice']);
+    
+    Route::post('addBatchesToPurchaseInvoice/{value}', [PurchaseInvoiceController::class , 'addBatchesToPurchaseInvoice']);
+
+    Route::post('deleteBathesFromInvoice/{value}' , [PurchaseInvoiceController::class , 'deleteBathesFromInvoice']);
+
+    Route::post('editBatchesInPurchaseInvoice/{value}' , [PurchaseInvoiceController::class , 'editBatchesInPurchaseInvoice']);
+
+});
