@@ -35,7 +35,7 @@ class CreatePurchaseInvoiceRequest extends FormRequest
                 'nullable',
                 'required_without_all:batches.*.medicine.barcode,batches.*.medicine.scientific_name_id',
                 'string',
-                'unique:scientific_names,name',
+                // 'unique:scientific_names,name',
                 'min:3',
                 'max:50',
             ],

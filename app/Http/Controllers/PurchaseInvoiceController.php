@@ -147,7 +147,7 @@ class PurchaseInvoiceController extends Controller
                             'scientific_name_id' => $scientificName->id,
                             'trade_name' => $batchData['medicine']['trade_name'],
                             'manufacturer_name' => $batchData['medicine']['manufacturer_name'],
-                            'selling_price' => $batchData['purchase_price'] * 1.1 ,
+                            'selling_price' => $batchData['purchase_price'] * 1.1,
                             'barcode' => $barcode,
                             'type' => $batchData['medicine']['type'],
                             'dose' => $batchData['medicine']['dose'],
@@ -227,14 +227,14 @@ class PurchaseInvoiceController extends Controller
 
                 'medicine_details' => $purchaseInvoice->batches->map(function ($batch) {
                     return [
-                        'medicine_id' => $batch->medicine->id ,
+                        'medicine_id' => $batch->medicine->id,
                         'scientific_name' => $batch->medicine->scientificName->name,
                         'barcode' => $batch->medicine->barcode,
                         'trade_name' => $batch->medicine->trade_name,
                         'manufacturer_name' => $batch->medicine->manufacturer_name,
                         'type' => $batch->medicine->type,
                         'dose' => $batch->medicine->dose,
-                        'batch_id' => $batch->id ,
+                        'batch_id' => $batch->id,
                         'batch_number' => $batch->batch_number,
                         'quantity' => $batch->quantity,
                         'purchase_price' => $batch->purchase_price,
@@ -657,4 +657,85 @@ class PurchaseInvoiceController extends Controller
             ]);
         }
     }
+
+    //_______________________________________________________________________________________________________________
+
+
+    // authorized by admin -> filter invoices by from , to or filter 
+    public function showPurchaseInvoicesInDate(Request $request)
+    {
+        // dd(Carbon::now()->startOfWeek());
+        $startOfWeek = now()->startOfWeek()->subDays(2);
+        $endOfWeek = $startOfWeek->copy()->addDays(6)->endOfDay();
+        // dd(now()->startOfWeek());
+        // dd(now()->endOfWeek());
+        // dd($startOfWeek);
+        // dd($endOfWeek);
+        // dd(now()->startOfDay());
+        // dd(now()->endOfDay());
+        // $filter = str_replace(' ', '_', strtolower($request->query((string)'filter', '')));
+
+        $filter = strtolower( str_replace(' ' , '_' , $request->query( (string) 'filter' , '' )) );
+        $from = $request->query('from');
+        $to = $request->query('to');
+
+        $invoices = PurchaseInvoice::query();
+
+        if ($from || $to) {
+            if ($from && !strtotime($from)) {
+                return response()->json(['message' => 'Invalid date.'], 400);
+            }
+
+            if ($to && !strtotime($to)) {
+                return response()->json(['message' => 'Invalid date.'], 400);
+            }
+
+            if ($from && preg_match('/^\d{4}$/', $from)) {
+                $from = $from . '-1-1';
+            }
+
+            if ($to && preg_match('/^\d{4}$/', $to)) {
+                $to = $to . '-12-31';
+            }
+
+            if ($from && $to) {
+                $invoices->whereBetween('created_at', [Carbon::parse($from)->startOfDay(), Carbon::parse($to)->endOfDay()]);
+            } elseif ($from) {
+                $invoices->where('created_at', '>=', Carbon::parse($from)->startOfDay());
+            } elseif ($to) {
+                $invoices->where('created_at', '<=', Carbon::parse($to)->endOfDay());
+            }
+        } elseif ($filter != '') {
+            $matchFilterValid = match ($filter) {
+                'this_year' => $invoices->whereYear('created_at', now()->year),
+                'this_month' => $invoices->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()]),
+                'this_week' => $invoices->whereBetween('created_at', [$startOfWeek, $endOfWeek]),
+                'this_day' => $invoices->whereBetween('created_at', [now()->startOfDay() , now()->endOfDay()]),
+                'this_hour' => $invoices->whereBetween('created_at', [now()->startOfHour(), now()->endOfHour()]),
+                // 'this_minute' => $invoices->whereBetween('created_at', [now()->startOfMinute(), now()->endOfMinute()]),
+                default => null,
+            };
+        } else {
+            return response()->json(['message' => 'Please provide either a valid filter or from->to dates'], 400);
+        }
+
+        if ($filter) {
+            if (!$matchFilterValid) {
+                return response()->json(['message' => 'invalid filter value , you can provide only this_year , this_month , this_week , this_day']);
+            }
+        }
+        
+        $invoices = $invoices->get();
+        if ($invoices->isEmpty()) {
+            return response()->json(['message' => 'No purchase invoices found for date you provided.']);
+        }
+        $results = PurchaseInvoiceResource::collection($invoices);
+        return response()->json([
+            'message' => 'purchase_invoice retrieved in specific date successfully' ,
+            'purchase_invoices' => $results ,
+        ]);
+    }
+
+    
+
 }

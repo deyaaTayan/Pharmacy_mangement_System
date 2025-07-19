@@ -64,15 +64,37 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('showAllPurchaseInvoices', [PurchaseInvoiceController::class, 'showAllPurchaseInvoices']);
 
     // this api to show a specific invoice details by sending Id or invoice number
-    Route::get('showSpecificPurchaseInvoiceDetails/{value}', [PurchaseInvoiceController::class, 'showSpecificPurchaseInvoiceDetails']);
+    Route::get('showSpecificPurchaseInvoiceDetails/{value}', [
+        PurchaseInvoiceController::class,
+        'showSpecificPurchaseInvoiceDetails'
+    ]);
     // this api to delete an invoice by sending (value) => mean ID or invoice_number
-    Route::post('deleteAnInvoice/{value}' , [PurchaseInvoiceController::class , 'deleteAnInvoice'] );
+    Route::post('deleteAnInvoice/{value}', [PurchaseInvoiceController::class, 'deleteAnInvoice']);
 
     // 4 api to edit th purchase invoice :
     // to edit purchase invoice (supplier only)
-    Route::post('editPurchaseInvoice/{value}', [PurchaseInvoiceController::class , 'editPurchaseInvoice']);
-    Route::post('addBatchesToPurchaseInvoice/{value}', [PurchaseInvoiceController::class , 'addBatchesToPurchaseInvoice']);
-    Route::post('deleteBathesFromInvoice/{value}' , [PurchaseInvoiceController::class , 'deleteBathesFromInvoice']);
-    Route::post('editBatchesInPurchaseInvoice/{value}' , [PurchaseInvoiceController::class , 'editBatchesInPurchaseInvoice']);
+    Route::post('editPurchaseInvoice/{value}', [
+        PurchaseInvoiceController::class,
+        'editPurchaseInvoice'
+    ]);
 
+    Route::post('addBatchesToPurchaseInvoice/{value}', [
+        PurchaseInvoiceController::class,
+        'addBatchesToPurchaseInvoice'
+    ]);
+
+    Route::post('deleteBathesFromInvoice/{value}', [PurchaseInvoiceController::class, 'deleteBathesFromInvoice']);
+    Route::post('editBatchesInPurchaseInvoice/{value}', [
+        PurchaseInvoiceController::class,
+        'editBatchesInPurchaseInvoice'
+    ]);
+
+    // authorized by admin -> filter invoices by from , to or filter 
+    Route::get('showPurchaseInvoicesInDate', [PurchaseInvoiceController::class, 'showPurchaseInvoicesInDate'])
+        ->middleware('admin');
 });
+
+
+
+
+
