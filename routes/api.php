@@ -2,8 +2,7 @@
 
 use App\Http\Controllers\Admin\AdminPharmacistController;
 use App\Http\Controllers\Admin\AdminAuthController;
-
-
+use App\Http\Controllers\MedicineController;
 use App\Http\Controllers\PharmacistAuthController;
 use App\Http\Controllers\PurchaseInvoiceController;
 use App\Http\Controllers\SupplierController;
@@ -94,6 +93,28 @@ Route::middleware('auth:sanctum')->group(function () {
         ->middleware('admin');
 });
 
+// authorized by admin : filters 
+
+// Route::middleware(['auth:sanctum ' , 'admin'])->group(function(){
+
+// });
+
+
+
+
+//----------------------------------------------------------------
+//                     Medicine Routes
+//----------------------------------------------------------------
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::get('getAllMedicine' , [MedicineController::class , 'getAllMedicine']);
+    Route::get('showSpecificMedicine/{value}' , [MedicineController::class , 'showSpecificMedicine']);
+    Route::get('searchForMedicine' , [MedicineController::class , 'searchForMedicine']);
+    Route::get('showAlternativeMedicines/{value}' , [MedicineController::class , 'showAlternativeMedicines']);
+    Route::post('editMedicine/{value}' , [MedicineController::class , 'editMedicine']);
+    Route::get('expiredMedicinesArchive' , [MedicineController::class , 'expiredMedicinesArchive']);
+    
+});
 
 
 

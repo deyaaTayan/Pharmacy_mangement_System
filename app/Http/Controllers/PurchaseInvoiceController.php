@@ -736,6 +736,9 @@ class PurchaseInvoiceController extends Controller
         ]);
     }
 
+
+    
+
     
 
 }

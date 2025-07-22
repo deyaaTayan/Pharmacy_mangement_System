@@ -60,8 +60,9 @@ class addBatchesToPurchaseInvoiceRequest extends FormRequest
                 'nullable',
                 'required_without:batches.*.medicine.barcode',
                 'string',
+                'max:50'
             ],
-            'batches.*.expiration_date' => ['required', 'date', 'after:now'],
+            'batches.*.expiration_date' => ['required', 'date'],
             'batches.*.quantity' => ['required', 'integer', 'min:1', 'max:10000'],
             'batches.*.purchase_price' => ['required', 'gt:0', 'max:1000' ,
             'regex:/^\d+(\.\d{1,2})?$/'

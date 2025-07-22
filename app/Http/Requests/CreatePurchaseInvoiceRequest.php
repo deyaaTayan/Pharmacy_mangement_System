@@ -69,6 +69,7 @@ class CreatePurchaseInvoiceRequest extends FormRequest
                 'nullable',
                 'required_without:batches.*.medicine.barcode',
                 'string',
+                'max:50' ,
             ],
             'batches.*.expiration_date' => ['required', 'date', 'after:now'],
             'batches.*.quantity' => ['required', 'integer', 'min:1', 'max:10000'],
