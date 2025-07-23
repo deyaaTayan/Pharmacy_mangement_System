@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Http\Resources\MedicineResource;
+use App\Models\Batch;
 use App\Models\Medicine;
 use App\Models\ScientificName;
 use Faker\Provider\Medical;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
 class MedicineController extends Controller
@@ -46,20 +48,22 @@ class MedicineController extends Controller
 
     public function showSpecificMedicine($value)
     {
-        $medicine = Medicine::with(['scientificName', 'batches.purchaseInvoice'])->where('barcode', $value)
-            ->orWhere('id', $value)->first(); // object (eloquent model)
+        $medicine = Medicine::where('barcode', $value)
+            ->orWhere('id', $value)->with(['batches' => fn($b)=> $b->where('disabled' , false)
+            ->orderByDesc('expiration_date')
+            ])->first(); // object (eloquent model)
         if (!$medicine) {
             return response()->json([
                 'message' => 'no medicine found ! , please send ID or barcode correctly',
             ]);
         }
 
-        $expired = $medicine->batches()->where('expiration_date', '<', now())->get(); // collection 
+        $expired = $medicine->batches()->where('disabled', false)->where('expiration_date', '<', now())
+            ->get(); // collection 
         $resource = new MedicineResource($medicine);
         $resource->includeMoreInfo = true;
         return response()->json([
             'message' =>  $expired->isNotEmpty() ?
-                // 'some of batches of this medicine is expired-date , batch_id => ' .  $expired->map(fn($ex) => $ex->id ) :
                 'medicine retrieved successfully and ' . $expired->count() . ' batch(es) of this medicine is expired-date ' :
                 'medicine retrieved successfully',
 
@@ -71,23 +75,26 @@ class MedicineController extends Controller
 
     public function searchForMedicine(Request $request)
     {
-        $medicines = Medicine::with(['scientificName', 'batches']);
+        $medicines = Medicine::with(['scientificName', 'batches' => fn($batch) => $batch->orderByDesc('expiration_date')
+        ->where('disabled' , false)]);
 
         $search = trim($request->query('search'));
         if (!$search) {
             return response()->json([
-                'message' => 'Please provide barcode or any character from trade_name or scientific_name  '
+                'message' => 'Please provide barcode or any character from trade_name , scientific_name or manufacturer_name '
             ]);
         }
 
         $medicines->where(function ($query) use ($search) {
             $query->where('barcode', $search)
                 ->orWhere('trade_name', 'LIKE', "%$search%")
+                ->orWhere('manufacturer_name', 'LIKE', "%$search%")
                 ->orWhereHas(
                     'scientificName',
                     fn($q) => $q->where('name', 'LIKE', "%$search%")->orderBy('name')
                 );
-        })->orderBy('trade_name')->get();
+        })->orderBy('trade_name');
+        // ->get();
 
         $medicines = $medicines->get();
 
@@ -138,7 +145,10 @@ class MedicineController extends Controller
                 'message' => 'there is no scientificName for this medicine',
             ]);
         }
-        $alternatives = $scientificName->medicines()->where('id', '!=', $medicine->id)->get();
+        $alternatives = $scientificName->medicines()->where('id', '!=', $medicine->id)
+            ->with(['batches' => fn($b) => $b->where('disabled', false)->orderByDesc('expiration_date')
+            ])->get();
+            
 
         $expired = $alternatives->flatMap(function ($alternative) {
             return $alternative->batches->filter(fn($batch) => $batch->expiration_date <= now());
@@ -158,8 +168,10 @@ class MedicineController extends Controller
 
     public function editMedicine($value, Request $request)
     {
-        $medicine = Medicine::with('scientificName')->where('id', $value)
-            ->orWhere('barcode', $value)->first();
+        $medicine = Medicine::with(['scientificName'])->where('id', $value)
+            ->orWhere('barcode', $value)
+            ->with(['batches' => fn($b) => $b->where('disabled', false)])
+            ->first();
         if (!$medicine) {
             return response()->json([
                 'message' => 'there are no ID or barcode matched with any medicine ,make sure you are sending ID or Barcode correctly ',
@@ -272,7 +284,7 @@ class MedicineController extends Controller
         ]);
     }
 
-// get medicine that only have expired batches and load only those expired batches
+    // get medicine that only have expired batches and load only those expired batches
     public function expiredMedicinesArchive()
     {
         // $medicines = Medicine::with(['scientificName' , 'batches'])->get();
@@ -287,20 +299,20 @@ class MedicineController extends Controller
         // }, 'scientificName'])->get();
 
         $medicines = Medicine::query();
-        if(!$medicines){
+        if (!$medicines) {
             return response()->json([
                 'message' => 'there are no medicine found !'
-            ],404);
+            ], 404);
         }
         $onlyExpiredBatches = $medicines
-            ->whereHas('batches', fn($b) => $b->where('expiration_date', '<=', now()))
-            ->with(['batches' => fn($b) => $b->where('expiration_date', '<=', now())])
+            ->whereHas('batches', fn($b) => $b->where('expiration_date', '<=', now())->where('disabled', false))
+            ->with(['batches' => fn($b) => $b->where('expiration_date', '<=', now())->where('disabled', false)])
             ->get();
-            if($onlyExpiredBatches->isEmpty()){
-                return response()->json([
-                    'message' => 'Archive is empty , there are no expired batches found ! '
-                ],404);
-            }
+        if ($onlyExpiredBatches->isEmpty()) {
+            return response()->json([
+                'message' => 'Archive is empty , there are no expired batches found ! '
+            ], 404);
+        }
 
         $message = 'medicine expired batches retrieved successfully';
         $totalExpiredBatches = $onlyExpiredBatches->sum(fn($medicine) => $medicine->batches->count());
@@ -310,5 +322,35 @@ class MedicineController extends Controller
                 'expired_batches' =>  MedicineResource::collection($onlyExpiredBatches)
             ]
         );
+    }
+
+    public function deleteExpiredDateBatch($id)
+    {
+        $batch = Batch::with('medicine')->where('disabled', false)
+            ->find($id);
+        if (!$batch) {
+            return response()->json([
+                'message' => 'batch not found or is already deleted!'
+            ]);
+        }
+
+        if ($batch->expiration_date > now()) {
+            // 2025-7-23 > 2025-7-23
+            Log::warning('Tried to delete non-expired batch', [
+                'batch_id' => $batch->id,
+                'expiration_date' => $batch->expiration_date,
+            ]);
+            return response()->json([
+                'message' => 'you cannot delete (non-expired) batch !'
+            ]);
+        }
+
+        $batch->disabled = true;
+        $batch->save();
+
+
+        return response()->json([
+            'message' => 'batch has been deleted successfully',
+        ]);
     }
 }

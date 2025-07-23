@@ -17,7 +17,7 @@ return new class extends Migration
             $table->integer('quantity');
             $table->double('purchase_price');
             $table->date('expiration_date');
-            
+            $table->boolean('disabled')->default(false);
             $table->timestamps();
         });
     }

@@ -113,7 +113,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('showAlternativeMedicines/{value}' , [MedicineController::class , 'showAlternativeMedicines']);
     Route::post('editMedicine/{value}' , [MedicineController::class , 'editMedicine']);
     Route::get('expiredMedicinesArchive' , [MedicineController::class , 'expiredMedicinesArchive']);
-    
+    Route::post('deleteExpiredDateBatch/{id}' , [MedicineController::class , 'deleteExpiredDateBatch']); 
 });
 
 

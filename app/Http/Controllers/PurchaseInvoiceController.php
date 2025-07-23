@@ -68,6 +68,37 @@ class PurchaseInvoiceController extends Controller
         return ['duplicate' => false];
     }
 
+    public function checkIfBatchDataAreDuplicate($validated , $purchaseInvoice)
+    {
+        $barcodeAndBatch = [];
+        foreach ($validated['batches'] as $batchData) {
+            if (!empty($batchData['expiration_date']) && !empty($batchData['medicine']['barcode'])) {
+                // check duplicate in the request
+                $key = $batchData['medicine']['barcode'] . '|' . $batchData['expiration_date'];
+                if (in_array($key, $barcodeAndBatch)) {
+                    return [
+                        'duplicate' => true,
+                        'message' => 'medicine and bathes are duplicate in the same request , send another barcode or another expiration_date'
+                    ];
+                }
+                $barcodeAndBatch[] = $key;
+                // check duplicate in the dataBase
+                $duplicate = Batch::where('expiration_date', $batchData['expiration_date'])
+                    ->where('purchase_invoice_id' , $purchaseInvoice->id )
+                    ->whereHas('medicine' , fn($medicine) => $medicine->where('barcode', $batchData['medicine']['barcode']))
+                    ->exists();
+                if ($duplicate) {
+                    return [
+                        'duplicate' => true,
+                        'message' => 'medicine and bathes are duplicate in the dataBase , send another barcode or another expiration_date'
+                    ];
+                }
+            }
+        }
+        return ['duplicate' => false];
+    }
+
+
     public function generateInvoiceAndBatchNumber($model, $string)
     {
         $date = now()->format('YmdH');
@@ -367,6 +398,13 @@ class PurchaseInvoiceController extends Controller
         $validated = $request->validated();
 
         $duplicate = $this->checkIfTradeNameAndDoseAreDuplicate($validated);
+        if ($duplicate['duplicate']) {
+            return response()->json([
+                'message' => $duplicate['message']
+            ]);
+        }
+
+        $duplicate = $this->checkIfBatchDataAreDuplicate($validated, $purchaseInvoice);
         if ($duplicate['duplicate']) {
             return response()->json([
                 'message' => $duplicate['message']
@@ -675,7 +713,7 @@ class PurchaseInvoiceController extends Controller
         // dd(now()->endOfDay());
         // $filter = str_replace(' ', '_', strtolower($request->query((string)'filter', '')));
 
-        $filter = strtolower( str_replace(' ' , '_' , $request->query( (string) 'filter' , '' )) );
+        $filter = strtolower(str_replace(' ', '_', $request->query((string) 'filter', '')));
         $from = $request->query('from');
         $to = $request->query('to');
 
@@ -710,7 +748,7 @@ class PurchaseInvoiceController extends Controller
                 'this_year' => $invoices->whereYear('created_at', now()->year),
                 'this_month' => $invoices->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()]),
                 'this_week' => $invoices->whereBetween('created_at', [$startOfWeek, $endOfWeek]),
-                'this_day' => $invoices->whereBetween('created_at', [now()->startOfDay() , now()->endOfDay()]),
+                'this_day' => $invoices->whereBetween('created_at', [now()->startOfDay(), now()->endOfDay()]),
                 'this_hour' => $invoices->whereBetween('created_at', [now()->startOfHour(), now()->endOfHour()]),
                 // 'this_minute' => $invoices->whereBetween('created_at', [now()->startOfMinute(), now()->endOfMinute()]),
                 default => null,
@@ -724,21 +762,15 @@ class PurchaseInvoiceController extends Controller
                 return response()->json(['message' => 'invalid filter value , you can provide only this_year , this_month , this_week , this_day']);
             }
         }
-        
+
         $invoices = $invoices->get();
         if ($invoices->isEmpty()) {
             return response()->json(['message' => 'No purchase invoices found for date you provided.']);
         }
         $results = PurchaseInvoiceResource::collection($invoices);
         return response()->json([
-            'message' => 'purchase_invoice retrieved in specific date successfully' ,
-            'purchase_invoices' => $results ,
+            'message' => 'purchase_invoice retrieved in specific date successfully',
+            'purchase_invoices' => $results,
         ]);
     }
-
-
-    
-
-    
-
 }

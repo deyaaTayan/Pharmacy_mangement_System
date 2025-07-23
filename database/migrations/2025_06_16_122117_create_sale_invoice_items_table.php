@@ -15,8 +15,7 @@ return new class extends Migration
             $table->foreignId('batch_id')->constrained('batches')->onDelete('restrict');
             $table->integer('quantity');
             $table->double('price');
-
-
+            $table->boolean('disabled')->default(false);
             $table->timestamps();
         });
     }
