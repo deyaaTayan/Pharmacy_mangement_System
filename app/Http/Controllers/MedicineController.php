@@ -250,7 +250,7 @@ class MedicineController extends Controller
             $scientificName->save();
             $scientificNameChanged = true;
         }
-        $medicineChanged = collect($validated)->filter(fn($val) => !is_null($val))->toArray(); // to not send null value to fill()
+        $medicineChanged = collect($validated)->filter(fn($value) => !is_null($value))->toArray(); // to not send null value to fill()
 
         $medicine->fill($medicineChanged);
         if (!$medicine->isDirty() && !$scientificNameChanged) { // if medicine not changed and scientific name not changed
@@ -347,8 +347,7 @@ class MedicineController extends Controller
 
         $batch->disabled = true;
         $batch->save();
-
-
+        
         return response()->json([
             'message' => 'batch has been deleted successfully',
         ]);

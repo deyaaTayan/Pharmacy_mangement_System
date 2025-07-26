@@ -533,7 +533,7 @@ class PurchaseInvoiceController extends Controller
                         throw new Exception('the batch ID ' . $batchID . ' not correct or not associated to this invoice');
                     }
                     if ($batch->saleInvoiceItems()->exists()) {
-                        throw new Exception('the batch ID ' . $batchID . 'belong to sales invoice and not allowed to delete it');
+                        throw new Exception('the batch ID ' . $batchID . ' belong to sales invoice and not allowed to delete it');
                     }
                     $medicine = $batch->medicine;
 

@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\MedicineController;
 use App\Http\Controllers\PharmacistAuthController;
 use App\Http\Controllers\PurchaseInvoiceController;
+use App\Http\Controllers\SaleInvoiceController;
 use App\Http\Controllers\SupplierController;
 use App\Models\PurchaseInvoice;
 use Illuminate\Http\Request;
@@ -87,19 +88,10 @@ Route::middleware('auth:sanctum')->group(function () {
         PurchaseInvoiceController::class,
         'editBatchesInPurchaseInvoice'
     ]);
-
     // authorized by admin -> filter invoices by from , to or filter 
     Route::get('showPurchaseInvoicesInDate', [PurchaseInvoiceController::class, 'showPurchaseInvoicesInDate'])
         ->middleware('admin');
 });
-
-// authorized by admin : filters 
-
-// Route::middleware(['auth:sanctum ' , 'admin'])->group(function(){
-
-// });
-
-
 
 
 //----------------------------------------------------------------
@@ -114,7 +106,24 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('editMedicine/{value}' , [MedicineController::class , 'editMedicine']);
     Route::get('expiredMedicinesArchive' , [MedicineController::class , 'expiredMedicinesArchive']);
     Route::post('deleteExpiredDateBatch/{id}' , [MedicineController::class , 'deleteExpiredDateBatch']); 
+
 });
+
+
+//----------------------------------------------------------------
+//                     saleInvoice Routes
+//----------------------------------------------------------------
+
+
+Route::middleware('auth:sanctum')->group( function(){
+    Route::post('createSaleInvoice' ,[SaleInvoiceController::class , 'createSaleInvoice'] );
+    Route::get('showAllSaleInvoices' ,[SaleInvoiceController::class , 'showAllSaleInvoices'] );
+    Route::post('deleteSaleInvoice/{value}' ,[SaleInvoiceController::class , 'deleteSaleInvoice'] );
+    Route::post('addItemsToSaleInvoice/{value}' ,[SaleInvoiceController::class , 'addItemsToSaleInvoice'] );
+    Route::post('deleteItemsFromSaleInvoice/{value}' ,[SaleInvoiceController::class , 'deleteItemsFromSaleInvoice'] );
+
+});
+
 
 
 
