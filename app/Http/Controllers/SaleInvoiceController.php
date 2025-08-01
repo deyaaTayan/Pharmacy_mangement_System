@@ -8,6 +8,7 @@ use App\Models\Batch;
 use App\Models\Medicine;
 use App\Models\SaleInvoice;
 use App\Models\SaleInvoiceItem;
+use Carbon\Carbon;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -155,6 +156,7 @@ class SaleInvoiceController extends Controller
 
         return response()->json([
             'message' => 'sale invoices retrieved successfully',
+            'the count of sale invoices :' => $saleInvoices->count(),
             'sale_invoices' => SaleInvoiceResource::collection($saleInvoices)
         ]);
     }
@@ -368,6 +370,183 @@ class SaleInvoiceController extends Controller
         }
     }
 
+    public function editItemsInSaleInvoice(Request $request, $value)
+    {
+        $saleInvoice = SaleInvoice::with('saleInvoiceItems.batch.medicine')
+            ->where('id', $value)
+            ->orWhere('invoice_number', $value)->first();
+        if (!$saleInvoice) {
+            return response()->json([
+                'message' => 'sale invoice not found , make sure that you are sending ID or invoice_number correctly',
+            ], 404);
+        }
 
-    
+
+        $validator = Validator::make(
+            $request->all(),
+            [
+                'items' => ['required', 'array', 'min:1'],
+                'items.*.id' => ['required', 'integer', 'exists:sale_invoice_items,id'],
+                'items.*.quantity' => ['required', 'integer', 'min:1',],
+            ],
+            [
+                'items.required' => 'You must provide at least one item',
+                'items.*.id.required' => 'You must provide the item ID',
+                'items.*.id.exists' => 'Item does not exist',
+                'items.*.quantity.required' => 'Quantity is required for each item',
+                'items.*.quantity.min' => 'Quantity must be at least 1',
+            ]
+        );
+
+        if ($validator->fails()) {
+            return response()->json([
+                'message' => 'invalid input',
+                'errors' => $validator->errors()
+            ]);
+        }
+
+        $validated = $validator->validated();
+
+        try {
+
+            $transaction = DB::transaction(function () use ($validated, $saleInvoice) {
+                $quantityChanged = false;
+                foreach ($validated['items'] as $item) {
+                    $saleInvoiceItem = SaleInvoiceItem::where('id', $item['id'])
+                        ->where('sale_invoice_id', $saleInvoice->id)->first();
+                    if (!$saleInvoiceItem) {
+                        throw new Exception("Item with ID {$item['id']} is not related to this sale invoice.");
+                    }
+
+                    if ($item['quantity'] != $saleInvoiceItem->quantity) {
+
+                        $quantityChanged = true;
+                    }
+                    $batch = $saleInvoiceItem->batch;
+                    if (!$batch) {
+                        throw new Exception("the batch is not exist or went expired-date , you cannot edit it , you can only delete it");
+                    }
+                    $medicine = $saleInvoiceItem->batch->medicine;
+                    if (!$medicine) {
+                        throw new Exception("the medicine is not exist  you cannot edit it , you can delete this item");
+                    }
+                    $oldQuantity = $saleInvoiceItem->quantity;
+                    $batch->increment('quantity', $oldQuantity);
+                    $medicine->increment('quantity', $oldQuantity);
+                    // may cause logic error 
+                    $batch->save();
+                    $medicine->save();
+
+                    if ($item['quantity'] > $batch->quantity) {
+                        throw new Exception("there is now enough quantity of the batch {$batch->id} , the available quantity is {$batch->quantity} ");
+                    }
+                    if ($item['quantity'] > $medicine->quantity) {
+                        throw new Exception("there is now enough quantity of the medicine {$medicine->trade_name} , the available quantity is {$medicine->quantity} ");
+                    }
+
+                    // $saleInvoiceItem->quantity = $item['quantity'] ;
+
+
+                    $saleInvoiceItem->quantity = $item['quantity'];
+                    $saleInvoiceItem->save();
+
+                    $batch->decrement('quantity', $item['quantity']);
+                    $medicine->decrement('quantity', $item['quantity']);
+                }
+                if (!$quantityChanged) {
+                    throw new Exception("no changes were made");
+                }
+
+                $saleInvoice->refresh();
+                $saleInvoice->total_price = $saleInvoice->saleInvoiceItems->sum(function ($item) {
+                    return $item->quantity * $item->price;
+                });
+                $saleInvoice->save();
+                $saleInvoice->refresh();
+
+                return $saleInvoice;
+            });
+
+            return response()->json([
+                'message' => 'Items updated successfully and total price recalculated.',
+                'sale_invoice' => new SaleInvoiceResource($transaction),
+            ]);
+        } catch (Exception $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function showSaleInvoicesFilteredByDate(Request $request)
+    {
+        $query = SaleInvoice::with('saleInvoiceItems.batch.medicine');
+
+
+
+        // $saleInvoices = SaleInvoice::query();
+
+        $from = $request->query('from');
+        $to = $request->query('to');
+        $filter = strtolower(str_replace(' ', '_', $request->query('filter')));
+        $startOfWeek = now()->startOfWeek()->subDays(2);
+        $endOfWeek = $startOfWeek->copy()->addDays(6)->endOfDay();
+
+
+        if ($from || $to) {
+
+            if ($from && preg_match('/^\d{4}$/', $from)) {
+                $from = $from . '-1-1';
+            }
+            if ($to && preg_match('/^\d{4}$/', $to)) {
+                $to = $to . '-12-31';
+            }
+
+            try {
+                if ($from) Carbon::parse($from);
+                if ($to) Carbon::parse($to);
+            } catch (Exception $e) {
+                return response()->json(['message' => 'invalid date format , use only YYYY-MM-DD or YYYY']);
+            }
+
+
+            if ($from && $to) {
+                $query->whereBetween('created_at', [Carbon::parse($from)->startOfDay(), Carbon::parse($to)->endOfDay()]);
+            } else if ($from) {
+                $query->where('created_at', '>=', Carbon::parse($from)->startOfDay());
+            } else if ($to) {
+                $query->where('created_at', '<=', Carbon::parse($to)->endOfDay());
+            }
+        } else if ($filter) {
+            switch ($filter) {
+                case 'all':
+                    // Show all sale invoices, no date filtering
+                    break;
+                case 'this_year':
+                    $query->whereBetween('created_at', [now()->startOfYear(), now()->endOfYear()]);
+                    break;
+                case 'this_month':
+                    $query->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()]);
+                    break;
+                case 'this_week':
+                    $query->whereBetween('created_at', [$startOfWeek, $endOfWeek]);
+                    break;
+                case 'this_day':
+                    $query->whereBetween('created_at', [now()->startOfDay(), now()->endOfDay()]);
+                    break;
+                default:
+                    return response()->json(['message' => 'invalid filter value , you can provide only this_year , this_month , this_week , this_day']);
+            }
+        } else {
+            return response()->json(['message' => 'Please provide either a valid filter or from->to dates'], 400);
+        }
+
+        $saleInvoices = $query->orderBy('created_at' , 'desc')-> get();
+        if ($saleInvoices->isEmpty()) {
+            return response()->json(['message' => 'No sale invoices found for date you provided.']);
+        }
+        return response()->json([
+            'message' => 'sale_invoices retrieved successfully',
+            'count' => $saleInvoices->count(),
+            'sale_invoices' => SaleInvoiceResource::collection($saleInvoices)
+        ]);
+    }
 }

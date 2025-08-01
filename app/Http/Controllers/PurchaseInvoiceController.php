@@ -229,6 +229,7 @@ class PurchaseInvoiceController extends Controller
         }
         return response()->json([
             'message' => 'purchase invoices retrieved successfully !',
+            'the count of purchase_invoices :' => $purchaseInvoices->count() ,
             'purchase_invoices' => PurchaseInvoiceResource::collection($purchaseInvoices),
         ]);
     }
@@ -604,7 +605,7 @@ class PurchaseInvoiceController extends Controller
             'batches.*.id' => ['required', 'integer', 'exists:batches,id'],
             'batches.*.quantity' => ['sometimes', 'integer', 'min:1', 'max:10000'],
             'batches.*.purchase_price' => ['sometimes', 'numeric', 'max:1000'],
-            'batches.*.expiration_date' => ['sometimes', 'date', 'after:now'],
+            'batches.*.expiration_date' => ['sometimes', 'date'],
         ]);
 
 
@@ -700,7 +701,7 @@ class PurchaseInvoiceController extends Controller
 
 
     // authorized by admin -> filter invoices by from , to or filter 
-    public function showPurchaseInvoicesInDate(Request $request)
+    public function showPurchaseInvoicesFilteredByDate(Request $request)
     {
         // dd(Carbon::now()->startOfWeek());
         $startOfWeek = now()->startOfWeek()->subDays(2);
@@ -720,21 +721,24 @@ class PurchaseInvoiceController extends Controller
         $invoices = PurchaseInvoice::query();
 
         if ($from || $to) {
-            if ($from && !strtotime($from)) {
-                return response()->json(['message' => 'Invalid date.'], 400);
-            }
 
-            if ($to && !strtotime($to)) {
-                return response()->json(['message' => 'Invalid date.'], 400);
-            }
 
-            if ($from && preg_match('/^\d{4}$/', $from)) {
+             if ($from && preg_match('/^\d{4}$/', $from)) {
                 $from = $from . '-1-1';
             }
 
             if ($to && preg_match('/^\d{4}$/', $to)) {
                 $to = $to . '-12-31';
             }
+
+             try {
+                if ($from) Carbon::parse($from);
+                if ($to) Carbon::parse($to);
+            } catch (Exception $e) {
+                return response()->json(['message' => 'invalid date format , use only YYYY-MM-DD or YYYY']);
+            }
+
+           
 
             if ($from && $to) {
                 $invoices->whereBetween('created_at', [Carbon::parse($from)->startOfDay(), Carbon::parse($to)->endOfDay()]);
@@ -749,7 +753,7 @@ class PurchaseInvoiceController extends Controller
                 'this_month' => $invoices->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()]),
                 'this_week' => $invoices->whereBetween('created_at', [$startOfWeek, $endOfWeek]),
                 'this_day' => $invoices->whereBetween('created_at', [now()->startOfDay(), now()->endOfDay()]),
-                'this_hour' => $invoices->whereBetween('created_at', [now()->startOfHour(), now()->endOfHour()]),
+                // 'this_hour' => $invoices->whereBetween('created_at', [now()->startOfHour(), now()->endOfHour()]),
                 // 'this_minute' => $invoices->whereBetween('created_at', [now()->startOfMinute(), now()->endOfMinute()]),
                 default => null,
             };
@@ -769,7 +773,8 @@ class PurchaseInvoiceController extends Controller
         }
         $results = PurchaseInvoiceResource::collection($invoices);
         return response()->json([
-            'message' => 'purchase_invoice retrieved in specific date successfully',
+            'message' => 'purchase_invoice retrieved successfully',
+            'count' => $results->count() ,
             'purchase_invoices' => $results,
         ]);
     }

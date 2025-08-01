@@ -89,7 +89,7 @@ Route::middleware('auth:sanctum')->group(function () {
         'editBatchesInPurchaseInvoice'
     ]);
     // authorized by admin -> filter invoices by from , to or filter 
-    Route::get('showPurchaseInvoicesInDate', [PurchaseInvoiceController::class, 'showPurchaseInvoicesInDate'])
+    Route::get('showPurchaseInvoicesFilteredByDate', [PurchaseInvoiceController::class, 'showPurchaseInvoicesFilteredByDate'])
         ->middleware('admin');
 });
 
@@ -119,10 +119,22 @@ Route::middleware('auth:sanctum')->group( function(){
     Route::post('createSaleInvoice' ,[SaleInvoiceController::class , 'createSaleInvoice'] );
     Route::get('showAllSaleInvoices' ,[SaleInvoiceController::class , 'showAllSaleInvoices'] );
     Route::post('deleteSaleInvoice/{value}' ,[SaleInvoiceController::class , 'deleteSaleInvoice'] );
+    // 3 apis to edit the content of invoice
     Route::post('addItemsToSaleInvoice/{value}' ,[SaleInvoiceController::class , 'addItemsToSaleInvoice'] );
     Route::post('deleteItemsFromSaleInvoice/{value}' ,[SaleInvoiceController::class , 'deleteItemsFromSaleInvoice'] );
+    Route::post('editItemsInSaleInvoice/{value}' ,[SaleInvoiceController::class , 'editItemsInSaleInvoice'] );
+    // authorized by admin -> filter invoices by from , to or filter 
+    Route::get('showSaleInvoicesFilteredByDate' , [SaleInvoiceController::class , 'showSaleInvoicesFilteredByDate'] )->middleware('admin');
 
 });
+
+
+
+
+
+
+
+
 
 
 
