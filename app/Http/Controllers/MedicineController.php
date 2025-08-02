@@ -253,11 +253,13 @@ class MedicineController extends Controller
 
 
         $validated = $validator->validated();
-        $duplicate = $this->checkIfTradeNameAndDoseAreDuplicate($medicine, $validated);
-        if ($duplicate) {
-            return response()->json([
-                'message' => 'Another medicine with the same trade name and dose already exists '
-            ],422);
+        if (isset($validated['trade_name'], $validated['dose'])) {
+            $duplicate = $this->checkIfTradeNameAndDoseAreDuplicate($medicine, $validated);
+            if ($duplicate) {
+                return response()->json([
+                    'message' => 'Another medicine with the same trade name and dose already exists'
+                ], 422);
+            }
         }
 
 
@@ -276,14 +278,6 @@ class MedicineController extends Controller
 
         if ($scientificName->isDirty()) {
             $duplicate = false;
-            foreach (ScientificName::pluck('name') as $rName) {
-                if ($scientificName->name == $rName) {
-                    $duplicate = true;
-                }
-            }
-            if ($duplicate) {
-                return response()->json(['message' => 'sc dup']);
-            }
 
             $scientificName->save();
             $scientificNameChanged = true;
@@ -294,59 +288,27 @@ class MedicineController extends Controller
         if (!$medicine->isDirty() && !$scientificNameChanged) { // if medicine not changed and scientific name not changed
             return response()->json([
                 'message' => 'no changes were made , send different values to update'
-            ]);
+            ], 200);
         }
 
 
         $medicine->save();
-        // $formattedMedicine = [
-        //     'scientific_name' => [
-        //         'id' => $scientificName->id,
-        //         'name' => $scientificName->name,
-        //         'warnings' => $scientificName->warnings,
-        //     ],
-        //     'medicine' => [
-        //         'id' => $medicine->id,
-        //         'barcode' => $medicine->barcode,
-        //         'trade_name' => $medicine->trade_name,
-        //         'manufacturer_name' => $medicine->manufacturer_name,
-        //         'type' => $medicine->type,
-        //         'dose' => $medicine->dose,
-        //         'selling_price' => $medicine->selling_price,
-        //         'quantity' => $medicine->quantity
-        //     ]
-        // ];
 
         $resource = new MedicineResource($medicine);
-        $resource->includeBatches = true;
-        $resource->includeMoreInfo = true;
+
 
         return response()->json([
             'message' => 'medicine updated successfully ',
-            'medicine updated' => $resource
-        ]);
+            'medicine_updated' => $resource
+        ], 200);
     }
 
-    // get medicine that only have expired batches and load only those expired batches
+    // get medicine that only have at least one expired batch and load only those expired batches
     public function expiredMedicinesArchive()
     {
-        // $medicines = Medicine::with(['scientificName' , 'batches'])->get();
-
-
-        // $a = $medicines->flatMap(function($medicine){
-        //     return $medicine->batches->filter( fn($batch)=> $batch->expiration_date <= now() ) ;
-        // });
-
-        //        $medicines = Medicine::with(['batches' => function ($query) {
-        //     $query->where('expiration_date', '<=', now());
-        // }, 'scientificName'])->get();
 
         $medicines = Medicine::query();
-        if (!$medicines) {
-            return response()->json([
-                'message' => 'there are no medicine found !'
-            ], 404);
-        }
+
         $onlyExpiredBatches = $medicines
             ->whereHas('batches', fn($b) => $b->where('expiration_date', '<=', now())->where('disabled', false))
             ->with(['batches' => fn($b) => $b->where('expiration_date', '<=', now())->where('disabled', false)])
@@ -357,24 +319,32 @@ class MedicineController extends Controller
             ], 404);
         }
 
+        $resource = MedicineResource::collection($onlyExpiredBatches);
+        $resource->each(function ($res) {
+            $res->includeBatches = true;
+            $res->includeMoreInfo = true;
+        });
+
         $message = 'medicine expired batches retrieved successfully';
         $totalExpiredBatches = $onlyExpiredBatches->sum(fn($medicine) => $medicine->batches->count());
         return response()->json(
             [
-                'message' => $message . 'and batches expired batches count = ' . $totalExpiredBatches,
-                'expired_batches' =>  MedicineResource::collection($onlyExpiredBatches)
-            ]
+                'message' => 'Medicine with expired batches retrieved successfully (total expired batches: ' . $totalExpiredBatches . ')',
+                'medicine-count' => $onlyExpiredBatches->count(),
+                'expired_batches' =>  $resource
+            ],
+            200
         );
     }
 
-    public function deleteExpiredDateBatch($id)
+    public function deleteExpiredBatch($id)
     {
         $batch = Batch::with('medicine')->where('disabled', false)
             ->find($id);
         if (!$batch) {
             return response()->json([
                 'message' => 'batch not found or is already deleted!'
-            ]);
+            ],404);
         }
 
         if ($batch->expiration_date > now()) {
@@ -385,7 +355,7 @@ class MedicineController extends Controller
             ]);
             return response()->json([
                 'message' => 'you cannot delete (non-expired) batch !'
-            ]);
+            ],403);
         }
 
         $batch->disabled = true;
@@ -393,6 +363,6 @@ class MedicineController extends Controller
 
         return response()->json([
             'message' => 'batch has been deleted successfully',
-        ]);
+        ],200);
     }
 }
