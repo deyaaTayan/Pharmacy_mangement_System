@@ -21,6 +21,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class PurchaseInvoiceController extends Controller
 {
@@ -43,6 +44,7 @@ class PurchaseInvoiceController extends Controller
     {
         $tradeNameAndDose = [];
         foreach ($validated['batches'] as $batchData) {
+
             if (!empty($batchData['medicine']['trade_name']) &&  !empty($batchData['medicine']['dose'])) {
                 // check duplicate in the request
                 $key = $batchData['medicine']['trade_name'] . '|' . $batchData['medicine']['dose'];
@@ -68,7 +70,7 @@ class PurchaseInvoiceController extends Controller
         return ['duplicate' => false];
     }
 
-    public function checkIfBatchDataAreDuplicate($validated , $purchaseInvoice)
+    public function checkIfBatchDataAreDuplicate($validated, $purchaseInvoice)
     {
         $barcodeAndBatch = [];
         foreach ($validated['batches'] as $batchData) {
@@ -84,8 +86,8 @@ class PurchaseInvoiceController extends Controller
                 $barcodeAndBatch[] = $key;
                 // check duplicate in the dataBase
                 $duplicate = Batch::where('expiration_date', $batchData['expiration_date'])
-                    ->where('purchase_invoice_id' , $purchaseInvoice->id )
-                    ->whereHas('medicine' , fn($medicine) => $medicine->where('barcode', $batchData['medicine']['barcode']))
+                    ->where('purchase_invoice_id', $purchaseInvoice->id)
+                    ->whereHas('medicine', fn($medicine) => $medicine->where('barcode', $batchData['medicine']['barcode']))
                     ->exists();
                 if ($duplicate) {
                     return [
@@ -111,11 +113,48 @@ class PurchaseInvoiceController extends Controller
 
     // __________________________________________________________________________________________________________//
 
+
+    public function checkValidationIfBarcodeExist($validated)
+    {
+        foreach ($validated['batches'] as $batch) {
+            $barcode = $batch['medicine']['barcode'];
+            $exists = Medicine::where('barcode', $barcode)->exists();
+            if (!$exists) {
+                $requiredFields = [
+
+                    'trade_name' => $batch['medicine']['trade_name'] ?? null,
+                    'manufacturer_name' => $batch['medicine']['manufacturer_name'] ?? null,
+                    'type' => $batch['medicine']['type'] ?? null,
+                    'dose' => $batch['medicine']['dose'] ?? null,
+                ];
+
+                $scID = $batch['medicine']['scientific_name_id'] ?? null;
+                $scName = $batch['medicine']['scientific_name']['name'] ?? null;
+                if (empty($scID) && empty($scName)) {
+                    throw ValidationException::withMessages([
+                        'batches' => ["Barcode {$barcode} does not exist, so ID or name of scientific name  and all medicine info are required "]
+                    ]);
+                }
+
+                foreach ($requiredFields as $key => $value) {
+                    if (empty($value)) {
+                        throw ValidationException::withMessages([
+                            'batches' => ["Barcode {$barcode} does not exist, so {$key} and all medicine info are required "]
+                        ]);
+                    }
+                }
+            }
+        }
+    }
+
+
     public function createPurchaseInvoice(CreatePurchaseInvoiceRequest $request)
     {
-        // dd(PurchaseInvoice::count() );
-
         $validated = $request->validated();
+
+        // if barcode not exist the another fields must be required .
+        $this->checkValidationIfBarcodeExist($validated);
+
 
         $duplicate = $this->checkIfTradeNameAndDoseAreDuplicate($validated);
         if ($duplicate['duplicate']) {
@@ -142,13 +181,14 @@ class PurchaseInvoiceController extends Controller
 
 
             foreach ($validated['batches'] as $batchData) {
-                // if filled barcode to medicine (if medicine exists)
-                if (!empty($batchData['medicine']['barcode'])) {
-                    $barcode = $batchData['medicine']['barcode'];
-                    $medicine = Medicine::where('barcode', $barcode)->first();
-                    if ($medicine) {
-                        $medicine->selling_price = $batchData['purchase_price'] * 1.1;
-                    }
+                //  if medicine exists :
+                $barcode = $batchData['medicine']['barcode'];
+
+                $medicine = Medicine::where('barcode', $barcode)->first();
+                //  if medicine exists :
+                if ($medicine) {
+                    $medicine->selling_price = $batchData['purchase_price'] * 1.1;
+                    $medicine->save();
                 }
 
                 // if medicine not exists :
@@ -170,10 +210,8 @@ class PurchaseInvoiceController extends Controller
                     }
                     // create new medicine
                     if (filled($batchData['medicine']['trade_name'])) {
-                        do { // note
-                            $barcode = Str::upper(Str::random(10));
-                        } while (Medicine::where('barcode', $barcode)->exists());
 
+                        $barcode = $batchData['medicine']['barcode'];
                         $medicine = Medicine::create([
                             'scientific_name_id' => $scientificName->id,
                             'trade_name' => $batchData['medicine']['trade_name'],
@@ -198,7 +236,8 @@ class PurchaseInvoiceController extends Controller
                         'purchase_price' => $batchData['purchase_price'],
                     ]);
                 }
-                $quantityOfMedicine = $medicine->batches->sum('quantity');
+                $quantityOfMedicine = $medicine->batches->filter(fn($batch) => $batch->expiration_date > now()
+                    && $batch->disabled == false)->sum('quantity');
                 $medicine->quantity = $quantityOfMedicine;
                 $medicine->save();
             }
@@ -218,6 +257,8 @@ class PurchaseInvoiceController extends Controller
     }
 
     // __________________________________________________________________________________________________________//
+
+
     public function showAllPurchaseInvoices()
     {
         $purchaseInvoices = PurchaseInvoice::with('batches.medicine')->orderBy('created_at', 'desc')
@@ -229,7 +270,7 @@ class PurchaseInvoiceController extends Controller
         }
         return response()->json([
             'message' => 'purchase invoices retrieved successfully !',
-            'the count of purchase_invoices :' => $purchaseInvoices->count() ,
+            'the count of purchase_invoices :' => $purchaseInvoices->count(),
             'purchase_invoices' => PurchaseInvoiceResource::collection($purchaseInvoices),
         ]);
     }
@@ -482,8 +523,8 @@ class PurchaseInvoiceController extends Controller
             );
 
             $purchaseInvoice->total_price = $oldTotalPriceOfInvoice + $newTotalPriceOfInvoice;
-            $purchaseInvoice->refresh();
             $purchaseInvoice->save();
+            $purchaseInvoice->refresh();
             return $purchaseInvoice;
         }); // close bracket of transaction 
 
@@ -723,7 +764,7 @@ class PurchaseInvoiceController extends Controller
         if ($from || $to) {
 
 
-             if ($from && preg_match('/^\d{4}$/', $from)) {
+            if ($from && preg_match('/^\d{4}$/', $from)) {
                 $from = $from . '-1-1';
             }
 
@@ -731,14 +772,14 @@ class PurchaseInvoiceController extends Controller
                 $to = $to . '-12-31';
             }
 
-             try {
+            try {
                 if ($from) Carbon::parse($from);
                 if ($to) Carbon::parse($to);
             } catch (Exception $e) {
                 return response()->json(['message' => 'invalid date format , use only YYYY-MM-DD or YYYY']);
             }
 
-           
+
 
             if ($from && $to) {
                 $invoices->whereBetween('created_at', [Carbon::parse($from)->startOfDay(), Carbon::parse($to)->endOfDay()]);
@@ -774,7 +815,7 @@ class PurchaseInvoiceController extends Controller
         $results = PurchaseInvoiceResource::collection($invoices);
         return response()->json([
             'message' => 'purchase_invoice retrieved successfully',
-            'count' => $results->count() ,
+            'count' => $results->count(),
             'purchase_invoices' => $results,
         ]);
     }
