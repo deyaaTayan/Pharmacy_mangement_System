@@ -288,7 +288,7 @@ class MedicineController extends Controller
         if (!$medicine->isDirty() && !$scientificNameChanged) { // if medicine not changed and scientific name not changed
             return response()->json([
                 'message' => 'no changes were made , send different values to update'
-            ], 200);
+            ], 422);
         }
 
 

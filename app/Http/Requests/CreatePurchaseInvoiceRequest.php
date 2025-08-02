@@ -26,16 +26,16 @@ class CreatePurchaseInvoiceRequest extends FormRequest
                 'digits_between:10,10'
             ],
             'batches.*.medicine.scientific_name_id' => [
-                // 'required_without:batches.*.medicine.scientific_name.name',
+                
                 'nullable',
                 'integer',
                 'exists:scientific_names,id',
             ],
             'batches.*.medicine.scientific_name.name' => [
-                // 'required_without:batches.*.medicine.scientific_name_id',
+                
                 'nullable',
                 'string',
-                // 'unique:scientific_names,name',
+                
                 'min:3',
                 'max:50',
             ],
@@ -47,21 +47,20 @@ class CreatePurchaseInvoiceRequest extends FormRequest
             ],
             'batches.*.medicine.trade_name' => [
                 'nullable',
-                // 'required_without:batches.*.medicine.barcode',
+                
                 'string',
                 'min:3',
                 'max:50',
             ],
             'batches.*.medicine.manufacturer_name' => [
                 'nullable',
-                // 'required_without:batches.*.medicine.barcode',
+                
                 'string',
                 'min:3',
                 'max:50',
             ],
             'batches.*.medicine.type' => [
                 'nullable',
-                // 'required_without:batches.*.medicine.barcode',
                 'string',
                 'in:tablet,syrup,injection,ointment,cream,drops'
             ],
@@ -71,14 +70,9 @@ class CreatePurchaseInvoiceRequest extends FormRequest
                 'string',
                 'max:50',
             ],
-            'batches.*.expiration_date' => ['required', 'date', 'after:now'],
+            'batches.*.expiration_date' => ['required', 'date', 'after:today'],
             'batches.*.quantity' => ['required', 'integer', 'min:1', 'max:10000'],
-            'batches.*.purchase_price' => [
-                'required',
-                'gt:0',
-                'max:300000',
-                'regex:/^\d+(\.\d{1,2})?$/'
-            ],
+            'batches.*.purchase_price' => ['required',  'integer'  ,'min:0' , 'max:300000'],
 
         ];
     }
@@ -101,7 +95,9 @@ class CreatePurchaseInvoiceRequest extends FormRequest
 
             'batches.*.expiration_date.after' => 'Expiration date must be a date in the future',
 
-            'batches.*.purchase_price.regex' => 'purchase_price must be a valid number with up to 2 decimal places.',
+            'batches.*.purchase_price.min' => 'purchase price must be at least 0' ,
+            'batches.*.purchase_price.max' => 'purchase price must be maximum 300000' ,
+            
 
 
         ];

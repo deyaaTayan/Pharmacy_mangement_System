@@ -18,6 +18,7 @@ use Exception;
 use Faker\Provider\Medical;
 use Illuminate\Auth\Events\Validated;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -80,7 +81,7 @@ class PurchaseInvoiceController extends Controller
                 if (in_array($key, $barcodeAndBatch)) {
                     return [
                         'duplicate' => true,
-                        'message' => 'medicine and bathes are duplicate in the same request , send another barcode or another expiration_date'
+                        'message' => 'medicine and bathes are duplicate in the same request (invoice) , you cannot add same medicine with the same batch , send another barcode or another expiration_date'
                     ];
                 }
                 $barcodeAndBatch[] = $key;
@@ -92,7 +93,7 @@ class PurchaseInvoiceController extends Controller
                 if ($duplicate) {
                     return [
                         'duplicate' => true,
-                        'message' => 'medicine and bathes are duplicate in the dataBase , send another barcode or another expiration_date'
+                        'message' => 'medicine and bathes are duplicate in the the same invoice , you cannot add same medicine with the same batch . send another barcode or another expiration_date'
                     ];
                 }
             }
@@ -108,13 +109,13 @@ class PurchaseInvoiceController extends Controller
 
         $number = $count % 100;
         $sequence = str_pad($number, 2, '0', STR_PAD_LEFT);
-        return $string . '_' . $date . '_' . $sequence;
+        return $string . '_' . Auth::user()->id  . '_' . $date . '_' . $sequence;
     }
 
     // __________________________________________________________________________________________________________//
 
-
-    public function checkValidationIfBarcodeExist($validated)
+    // if barcode not exist the another fields must be required .
+    public function checkIfBarcodeExist($validated)
     {
         foreach ($validated['batches'] as $batch) {
             $barcode = $batch['medicine']['barcode'];
@@ -153,14 +154,14 @@ class PurchaseInvoiceController extends Controller
         $validated = $request->validated();
 
         // if barcode not exist the another fields must be required .
-        $this->checkValidationIfBarcodeExist($validated);
+        $this->checkIfBarcodeExist($validated);
 
 
         $duplicate = $this->checkIfTradeNameAndDoseAreDuplicate($validated);
         if ($duplicate['duplicate']) {
             return response()->json([
                 'message' => $duplicate['message']
-            ]);
+            ], 422);
         }
 
 
@@ -253,7 +254,7 @@ class PurchaseInvoiceController extends Controller
         return response()->json([
             'message' => 'purchase invoices has been created successfully',
             'purchase invoices' => new PurchaseInvoiceResource($transaction)
-        ]);
+        ], 200);
     }
 
     // __________________________________________________________________________________________________________//
@@ -269,10 +270,10 @@ class PurchaseInvoiceController extends Controller
             ], 404);
         }
         return response()->json([
-            'message' => 'purchase invoices retrieved successfully !',
+            'message' => 'purchase invoices retrieved successfully ordered by latest',
             'the count of purchase_invoices :' => $purchaseInvoices->count(),
             'purchase_invoices' => PurchaseInvoiceResource::collection($purchaseInvoices),
-        ]);
+        ], 200);
     }
 
     // __________________________________________________________________________________________________________//
@@ -320,13 +321,14 @@ class PurchaseInvoiceController extends Controller
         return response()->json([
             'message' => 'Purchase invoice retrieved successfully.',
             'purchase_invoice' => $formattedInvoice,
-        ]);
+        ], 200);
     }
 
 
     // __________________________________________________________________________________________________________//
 
     // by sending id or invoice number
+    // delete invoice => update medicine quantity , update selling price by bring  the lase batch added price * 1.1
     public function deleteAnInvoice(Request $request, $value)
     {
         $purchaseInvoice = PurchaseInvoice::with('batches.medicine')->where('id', $value)->orWhere('invoice_number', $value)->first();
@@ -344,7 +346,7 @@ class PurchaseInvoiceController extends Controller
 
                     if ($batch->saleInvoiceItems()->exists()) {
                         throw new Exception("Not allowed to delete an invoice that has batches associated with sale record");
-                    }
+                    } // 409 conflict
                     $latestBatchOfMedicine = null;
                     if ($medicine) {
                         $batch->medicine->quantity =  max(0, $medicine->quantity - $batch->quantity);
@@ -371,12 +373,13 @@ class PurchaseInvoiceController extends Controller
         } catch (Exception $e) {
             return response()->json([
                 'message' => $e->getMessage()
-            ]);
+            ], 400);
         }
     }
 
 
     // __________________________________________________________________________________________________________//
+    // edit supplier id only
 
     public function editPurchaseInvoice(Request $request, $value)
     {
@@ -391,9 +394,15 @@ class PurchaseInvoiceController extends Controller
             ], 404);
         }
 
-        $validator = Validator::make($request->all(), [
-            'supplier_id' => ['sometimes', 'integer', 'exists:suppliers,id'],
-        ]);
+        $validator = Validator::make(
+            $request->all(),
+            [
+                'supplier_id' => ['sometimes', 'integer', 'exists:suppliers,id'],
+            ],
+            [
+                'supplier_id.exists' =>  'supplier not exist.'
+            ]
+        );
 
         if ($validator->fails()) {
             return response()->json([
@@ -412,20 +421,24 @@ class PurchaseInvoiceController extends Controller
             }
 
             $purchaseInvoice->supplier_id = $validated['supplier_id'];
+            $purchaseInvoice->user_id = $request->user()->id;
             $purchaseInvoice->save();
 
             return response()->json([
                 'message' => 'Purchase invoice updated successfully.',
                 'purchase_invoice' => new PurchaseInvoiceResource($purchaseInvoice),
-            ]);
+            ], 200);
         }
 
         return response()->json([
             'message' => 'No fields were provided for update.',
-        ]);
+        ], 422);
     }
 
     // __________________________________________________________________________________________________________//
+
+
+
 
     public function addBatchesToPurchaseInvoice($value, addBatchesToPurchaseInvoiceRequest $request)
     {
@@ -439,30 +452,34 @@ class PurchaseInvoiceController extends Controller
         }
         $validated = $request->validated();
 
-        $duplicate = $this->checkIfTradeNameAndDoseAreDuplicate($validated);
-        if ($duplicate['duplicate']) {
+        $this->checkIfBarcodeExist($validated);
+
+
+        $duplicateName = $this->checkIfTradeNameAndDoseAreDuplicate($validated);
+        if ($duplicateName['duplicate']) {
             return response()->json([
-                'message' => $duplicate['message']
-            ]);
+                'message' => $duplicateName['message']
+            ], 422);
         }
 
-        $duplicate = $this->checkIfBatchDataAreDuplicate($validated, $purchaseInvoice);
-        if ($duplicate['duplicate']) {
+        $duplicateBatch = $this->checkIfBatchDataAreDuplicate($validated, $purchaseInvoice);
+        if ($duplicateBatch['duplicate']) {
             return response()->json([
-                'message' => $duplicate['message']
-            ]);
+                'message' => $duplicateBatch['message']
+            ], 422);
         }
+
+
+
 
         $transaction = DB::transaction(function () use ($validated, $purchaseInvoice) {
 
             foreach ($validated['batches'] as $batchData) {
                 // if medicine exists :
-                if (!empty($batchData['medicine']['barcode'])) {
-                    $medicine = Medicine::where('barcode', $batchData['medicine']['barcode'])->first();
-                    if ($medicine) {
-                        $medicine->selling_price = $batchData['purchase_price'] * 1.1;
-                        $medicine->save();
-                    }
+                $medicine = Medicine::where('barcode', $batchData['medicine']['barcode'])->first();
+                if ($medicine) {
+                    $medicine->selling_price = $batchData['purchase_price'] * 1.1;
+                    $medicine->save();
                 } else {
                     // if medicine not exists :
                     // and if scientific name exists :
@@ -485,9 +502,7 @@ class PurchaseInvoiceController extends Controller
                     // else of if medicine not exists => create new medicine :
                     if (filled($batchData['medicine']['trade_name'])) {
 
-                        do {
-                            $barcode = Str::random(10);
-                        } while (Medicine::where('barcode', $barcode)->exists());
+                        $barcode = $batchData['medicine']['barcode'];
 
                         $medicine = Medicine::create([
                             'scientific_name_id' => $scientificName->id,
@@ -502,6 +517,7 @@ class PurchaseInvoiceController extends Controller
                     }
                 }
                 if (filled($batchData['expiration_date'])) {
+
                     $batch = Batch::create([
                         'medicine_id' => $medicine->id,
                         'purchase_invoice_id' => $purchaseInvoice->id,
@@ -512,7 +528,11 @@ class PurchaseInvoiceController extends Controller
                     ]);
                 }
 
-                $medicine->quantity =  Batch::where('medicine_id', $medicine->id)->sum('quantity');
+                $medicine->quantity =  $medicine->batches->filter(
+                    fn($batch) =>
+                    $batch->expiration_date > now() && $batch->disabled == false
+                )->sum('quantity');
+
                 $medicine->save();
             }
 
@@ -523,6 +543,7 @@ class PurchaseInvoiceController extends Controller
             );
 
             $purchaseInvoice->total_price = $oldTotalPriceOfInvoice + $newTotalPriceOfInvoice;
+            $purchaseInvoice->user_id = Auth::user()->id;
             $purchaseInvoice->save();
             $purchaseInvoice->refresh();
             return $purchaseInvoice;
@@ -531,7 +552,7 @@ class PurchaseInvoiceController extends Controller
         return response()->json([
             'message' => 'batches have been added and the purchase_invoice has been updated successfully ',
             'purchase_invoice' => new PurchaseInvoiceResource($transaction)
-        ]);
+        ], 200);
     }
 
     // __________________________________________________________________________________________________________//
@@ -553,11 +574,19 @@ class PurchaseInvoiceController extends Controller
             ], 404);
         }
 
-        $validator = Validator::make($request->all(), [
-            'batches_id' => ['required', 'array', 'min:1'],
-            'batches_id.*' => ['integer', 'exists:batches,id'],
+        $validator = Validator::make(
+            $request->all(),
+            [
+                'batches_id' => ['required', 'array', 'min:1'],
+                'batches_id.*' => ['integer', 'exists:batches,id'],
 
-        ]);
+            ],
+            [
+                'batches_id' => 'You must provide at least one item ID to delete.',
+                'batches_id.*.exists' => 'One or more of the sale invoice items does not exist.'
+            ]
+
+        );
 
         if ($validator->fails()) {
             return response()->json([
@@ -596,8 +625,8 @@ class PurchaseInvoiceController extends Controller
                 if ($purchaseInvoice->batches->isEmpty()) {
                     $purchaseInvoice->total_price = 0;
 
-                    // $purchaseInvoice->delete();
-                    // $purchaseInvoice->refresh();
+                    $purchaseInvoice->delete();
+                    $purchaseInvoice->refresh();
                     // throw new Exception("you have been delete all batches from this invoice so this invoice deleted ");
 
 
@@ -607,13 +636,20 @@ class PurchaseInvoiceController extends Controller
                         fn($batch) => $batch->quantity * $batch->purchase_price
                     );
                 }
-
+                $purchaseInvoice->user_id = Auth::user()->id;
                 $purchaseInvoice->save();
                 $purchaseInvoice->refresh();
 
 
                 return $purchaseInvoice;
             });
+
+            if ($purchaseInvoice->batches->isEmpty()) {
+                $purchaseInvoice->delete();
+                return response()->json([
+                    'message' => 'All batches have been deleted from the purchase_invoice and purchase_invoice now does not have any batch in it , sale_invoice deleted successfully',
+                ]);
+            }
 
             return response()->json([
                 'message' => 'batches you provide have been deleted and purchase invoice have been updated successfully',
@@ -638,7 +674,7 @@ class PurchaseInvoiceController extends Controller
         if (!$purchaseInvoice) {
             return response()->json([
                 'message' => 'Purchase invoice not found. make sure that your are sending id or invoice_number correctly',
-            ]);
+            ],404);
         }
 
         $validator = Validator::make($request->all(), [
@@ -662,7 +698,7 @@ class PurchaseInvoiceController extends Controller
         if ($purchaseInvoice->batches->isEmpty()) {
             return response()->json([
                 'message' => 'The purchase invoice does not have any batches.'
-            ]);
+            ],404);
         }
 
         $validated = $validator->validated();
@@ -679,7 +715,7 @@ class PurchaseInvoiceController extends Controller
 
                     if ($batch->saleInvoiceItems()->exists()) {
 
-                        throw new Exception("cannot delete this batch {$batch->batch_number} because it has sales records !");
+                        throw new Exception("cannot edit this batch {$batch->batch_number} because it has sales records !");
                     }
 
                     $newData = [];
@@ -703,7 +739,9 @@ class PurchaseInvoiceController extends Controller
                     if (!empty($newData)) {
                         $batch->update($newData);
 
-                        $medicine->quantity = $medicine->batches()->sum('quantity');
+                        $medicine->quantity = $medicine->batches->filter(
+                            fn($batch) => $batch->expiration_date > now() && $batch->disabled == false
+                        )->sum('quantity') ;
                         $medicine->selling_price = $batch->purchase_price * 1.1;
                         $medicine->save();
                         $somethingChanged  = true;
@@ -719,6 +757,7 @@ class PurchaseInvoiceController extends Controller
                 $purchaseInvoice->total_price = $purchaseInvoice->batches->sum(
                     fn($batch) => $batch['quantity'] * $batch['purchase_price']
                 );
+                $purchaseInvoice->user_id = Auth::user()->id;
                 $purchaseInvoice->save();
 
                 $purchaseInvoice->refresh();
@@ -730,11 +769,11 @@ class PurchaseInvoiceController extends Controller
             return response()->json([
                 'message' => 'Batches updated successfully.',
                 'purchase_invoice' => new PurchaseInvoiceResource($transaction)
-            ]);
+            ],200);
         } catch (Exception $e) {
             return response()->json([
                 'message' => $e->getMessage()
-            ]);
+            ],400);
         }
     }
 
@@ -790,6 +829,7 @@ class PurchaseInvoiceController extends Controller
             }
         } elseif ($filter != '') {
             $matchFilterValid = match ($filter) {
+                'all' => $invoices ,
                 'this_year' => $invoices->whereYear('created_at', now()->year),
                 'this_month' => $invoices->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()]),
                 'this_week' => $invoices->whereBetween('created_at', [$startOfWeek, $endOfWeek]),
