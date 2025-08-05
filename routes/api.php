@@ -6,15 +6,16 @@ use App\Http\Controllers\MedicineController;
 use App\Http\Controllers\PharmacistAuthController;
 use App\Http\Controllers\PurchaseInvoiceController;
 use App\Http\Controllers\SaleInvoiceController;
+use App\Http\Controllers\StatisticsController;
 use App\Http\Controllers\SupplierController;
 use App\Models\PurchaseInvoice;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 
-//  -------------------------------------------------------------
-//                      Admin Routes
-// ------------------------------------------------------------- 
+//*-------------------------------------------------------------
+//*                      Admin Routes 
+//*------------------------------------------------------------- 
 Route::prefix('admin')->group(function () {
     Route::get('isAdminExists', [AdminAuthController::class, 'isAdminExists']);
     Route::post('register', [AdminAuthController::class, 'register']);
@@ -31,9 +32,9 @@ Route::prefix('admin')->group(function () {
     });
 });
 
-//  -------------------------------------------------------------
-//                      pharmacist Routes
-// -------------------------------------------------------------
+//*-------------------------------------------------------------
+//*                      Pharmacist Routes
+//*-------------------------------------------------------------
 
 Route::prefix('pharmacist')->group(function () {
     Route::post('login', [PharmacistAuthController::class, 'login']);
@@ -43,9 +44,10 @@ Route::prefix('pharmacist')->group(function () {
 });
 
 
-//----------------------------------------------------------------
-//                     suppliers Routes
-//----------------------------------------------------------------
+//*----------------------------------------------------------------
+//*                     Supplier Routes
+//*----------------------------------------------------------------
+
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('createSupplier', [SupplierController::class, 'create']);
     Route::post('updateSupplier/{id}', [SupplierController::class, 'update']);
@@ -55,9 +57,9 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 
-//----------------------------------------------------------------
-//                     Purchase Invoices Routes
-//----------------------------------------------------------------
+//*----------------------------------------------------------------
+//*                     Purchase Invoices Routes
+//*----------------------------------------------------------------
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('createPurchaseInvoice', [PurchaseInvoiceController::class, 'createPurchaseInvoice']);
@@ -88,55 +90,53 @@ Route::middleware('auth:sanctum')->group(function () {
         PurchaseInvoiceController::class,
         'editBatchesInPurchaseInvoice'
     ]);
-    // authorized by admin -> filter invoices by from , to or filter 
-    Route::get('showPurchaseInvoicesFilteredByDate', [PurchaseInvoiceController::class, 'showPurchaseInvoicesFilteredByDate'])
-        ->middleware('admin');
 });
 
 
-//----------------------------------------------------------------
-//                     Medicine Routes
-//----------------------------------------------------------------
+//*----------------------------------------------------------------
+//*                     Medicine Routes
+//*----------------------------------------------------------------
 
 Route::middleware('auth:sanctum')->group(function () {
-    Route::get('getAllMedicine' , [MedicineController::class , 'getAllMedicine']);
-    Route::get('showSpecificMedicine/{value}' , [MedicineController::class , 'showSpecificMedicine']);
-    Route::get('searchForMedicine' , [MedicineController::class , 'searchForMedicine']);
-    Route::get('showAlternativeMedicines/{value}' , [MedicineController::class , 'showAlternativeMedicines']);
-    Route::post('editMedicine/{value}' , [MedicineController::class , 'editMedicine']);
-    Route::get('expiredMedicinesArchive' , [MedicineController::class , 'expiredMedicinesArchive']);
-    Route::post('deleteExpiredBatch/{id}' , [MedicineController::class , 'deleteExpiredBatch']); 
-
+    Route::get('getAllMedicine', [MedicineController::class, 'getAllMedicine']);
+    Route::get('showSpecificMedicine/{value}', [MedicineController::class, 'showSpecificMedicine']);
+    Route::get('searchForMedicine', [MedicineController::class, 'searchForMedicine']);
+    Route::get('showAlternativeMedicines/{value}', [MedicineController::class, 'showAlternativeMedicines']);
+    Route::post('editMedicine/{value}', [MedicineController::class, 'editMedicine']);
+    Route::get('expiredMedicinesArchive', [MedicineController::class, 'expiredMedicinesArchive']);
+    Route::post('deleteExpiredBatch/{id}', [MedicineController::class, 'deleteExpiredBatch']);
 });
 
 
-//----------------------------------------------------------------
-//                     saleInvoice Routes
-//----------------------------------------------------------------
+//*----------------------------------------------------------------
+//*                     SaleInvoice Routes
+//*----------------------------------------------------------------
 
 
-Route::middleware('auth:sanctum')->group( function(){
-    Route::post('createSaleInvoice' ,[SaleInvoiceController::class , 'createSaleInvoice'] );
-    Route::get('showAllSaleInvoices' ,[SaleInvoiceController::class , 'showAllSaleInvoices'] );
-    Route::post('deleteSaleInvoice/{value}' ,[SaleInvoiceController::class , 'deleteSaleInvoice'] );
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('createSaleInvoice', [SaleInvoiceController::class, 'createSaleInvoice']);
+    Route::get('showAllSaleInvoices', [SaleInvoiceController::class, 'showAllSaleInvoices']);
+    Route::post('deleteSaleInvoice/{value}', [SaleInvoiceController::class, 'deleteSaleInvoice']);
     // 3 apis to edit the content of invoice
-    Route::post('addItemsToSaleInvoice/{value}' ,[SaleInvoiceController::class , 'addItemsToSaleInvoice'] );
-    Route::post('deleteItemsFromSaleInvoice/{value}' ,[SaleInvoiceController::class , 'deleteItemsFromSaleInvoice'] );
-    Route::post('editItemsInSaleInvoice/{value}' ,[SaleInvoiceController::class , 'editItemsInSaleInvoice'] );
-    // authorized by admin -> filter invoices by from , to or filter 
-    Route::get('showSaleInvoicesFilteredByDate' , [SaleInvoiceController::class , 'showSaleInvoicesFilteredByDate'] )->middleware('admin');
-
+    Route::post('addItemsToSaleInvoice/{value}', [SaleInvoiceController::class, 'addItemsToSaleInvoice']);
+    Route::post('deleteItemsFromSaleInvoice/{value}', [SaleInvoiceController::class, 'deleteItemsFromSaleInvoice']);
+    Route::post('editItemsInSaleInvoice/{value}', [SaleInvoiceController::class, 'editItemsInSaleInvoice']);
 });
 
 
 
+//*----------------------------------------------------------------
+//*                       Statistics ROUTES => Admin
+//*----------------------------------------------------------------
 
+// authorized by admin 
+Route::middleware(['auth:sanctum', 'admin'])->group(function () {
+    // filter invoices by from , to or filter 
+    Route::get('showSaleInvoicesFilteredByDate', [SaleInvoiceController::class, 'showSaleInvoicesFilteredByDate']);
+    Route::get('showPurchaseInvoicesFilteredByDate', [PurchaseInvoiceController::class, 'showPurchaseInvoicesFilteredByDate']);
 
-
-
-
-
-
-
-
-
+    // top selling medicines ? filter , limit
+    Route::get('topSellingMedicine', [StatisticsController::class, 'topSellingMedicine']);
+    Route::get('profits', [StatisticsController::class, 'profits']);
+    Route::get('losses', [StatisticsController::class, 'losses']);
+});

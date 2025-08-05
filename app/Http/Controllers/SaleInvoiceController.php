@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\DateRange;
 use App\Http\Requests\CreateSaleInvoiceRequest;
 use App\Http\Resources\SaleInvoiceResource;
 use App\Models\Batch;
@@ -11,6 +12,7 @@ use App\Models\SaleInvoiceItem;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
@@ -23,7 +25,7 @@ class SaleInvoiceController extends Controller
         $count = SaleInvoice::whereDate('created_at', now()->toDateString())->count();
         $number = $count % 100;
         $sequence = str_pad($number, 2, '0', STR_PAD_LEFT);
-        return 'SL_INV_' . $date . '_' . $sequence;
+        return 'SL_INV_' . Auth::user()->id .'_' .  $date . '_' . $sequence;
     }
 
     public function checkIfBarcodeAndBatchAreDuplicate($validated)
@@ -44,6 +46,7 @@ class SaleInvoiceController extends Controller
         return ['duplicate' => false];
     }
 
+//*_________________________________________________________________________________________________________________
 
     public function createSaleInvoice(CreateSaleInvoiceRequest $request)
     {
@@ -52,7 +55,7 @@ class SaleInvoiceController extends Controller
 
         $duplicate = $this->checkIfBarcodeAndBatchAreDuplicate($validated);
         if ($duplicate['duplicate']) {
-            return response()->json(['message' => $duplicate['message']]);
+            return response()->json(['message' => $duplicate['message']] , 422 );
         }
 
         try {
@@ -116,7 +119,7 @@ class SaleInvoiceController extends Controller
                         'batch_id' => $batch->id,
                         'quantity' => $medicineData['quantity'],
                         'price' => $medicine->selling_price,
-                    ]);
+                    ],200);
 
 
 
@@ -139,7 +142,7 @@ class SaleInvoiceController extends Controller
             return response()->json([
                 'message' => 'sale invoice has been created successfully',
                 'saleInvoice' => new SaleInvoiceResource($transaction)
-            ]);
+            ],200);
         } catch (Exception $e) {
             return response()->json(['errors' => $e->getMessage()], 422);
         }
@@ -187,11 +190,11 @@ class SaleInvoiceController extends Controller
 
             return response()->json([
                 'message' => "sale invoice {$saleInvoice->invoice_number} deleted successfully !",
-            ]);
+            ],200);
         } catch (Exception $e) {
             return response()->json([
                 'message' => $e->getMessage()
-            ], 422);
+            ], 400);
         }
     }
 
@@ -212,7 +215,7 @@ class SaleInvoiceController extends Controller
         if ($duplicate['duplicate']) {
             return response()->json([
                 'message' => $duplicate['message']
-            ]);
+            ],422);
         }
 
         try {
@@ -280,7 +283,7 @@ class SaleInvoiceController extends Controller
             return response()->json([
                 'message' => 'items have been added to the sale_invoice and sale_invoice updated successfully',
                 'sale_invoice' => new SaleInvoiceResource($transaction)
-            ]);
+            ],200);
         } catch (Exception $e) {
             return response()->json([
                 'message' => $e->getMessage()
@@ -356,13 +359,13 @@ class SaleInvoiceController extends Controller
                     'message' => 'items have been deleted from the sale_invoice and sale_invoice now does not have any item in it 
                         , sale_invoice deleted successfully',
 
-                ]);
+                ],200);
             }
 
             return response()->json([
                 'message' => 'items have been deleted from the sale_invoice and sale_invoice updated successfully',
                 'sale_invoice' => new SaleInvoiceResource($transaction)
-            ]);
+            ],200);
         } catch (Exception $e) {
             return response()->json([
                 'message' => $e->getMessage()
@@ -402,7 +405,7 @@ class SaleInvoiceController extends Controller
             return response()->json([
                 'message' => 'invalid input',
                 'errors' => $validator->errors()
-            ]);
+            ],422);
         }
 
         $validated = $validator->validated();
@@ -470,12 +473,12 @@ class SaleInvoiceController extends Controller
             return response()->json([
                 'message' => 'Items updated successfully and total price recalculated.',
                 'sale_invoice' => new SaleInvoiceResource($transaction),
-            ]);
+            ],200);
         } catch (Exception $e) {
-            return response()->json(['message' => $e->getMessage()], 422);
+            return response()->json(['message' => $e->getMessage()], 400);
         }
     }
-
+    use DateRange ;
     public function showSaleInvoicesFilteredByDate(Request $request)
     {
         $query = SaleInvoice::with('saleInvoiceItems.batch.medicine');
@@ -487,8 +490,9 @@ class SaleInvoiceController extends Controller
         $from = $request->query('from');
         $to = $request->query('to');
         $filter = strtolower(str_replace(' ', '_', $request->query('filter')));
-        $startOfWeek = now()->startOfWeek()->subDays(2);
+        $startOfWeek = now()->startOfWeek(Carbon::SATURDAY);
         $endOfWeek = $startOfWeek->copy()->addDays(6)->endOfDay();
+        // dd($startOfWeek , $endOfWeek);
 
 
         if ($from || $to) {
@@ -504,7 +508,7 @@ class SaleInvoiceController extends Controller
                 if ($from) Carbon::parse($from);
                 if ($to) Carbon::parse($to);
             } catch (Exception $e) {
-                return response()->json(['message' => 'invalid date format , use only YYYY-MM-DD or YYYY']);
+                return response()->json(['message' => 'invalid date format , use only YYYY-MM-DD or YYYY'],400);
             }
 
 
@@ -533,7 +537,7 @@ class SaleInvoiceController extends Controller
                     $query->whereBetween('created_at', [now()->startOfDay(), now()->endOfDay()]);
                     break;
                 default:
-                    return response()->json(['message' => 'invalid filter value , you can provide only this_year , this_month , this_week , this_day']);
+                    return response()->json(['message' => 'invalid filter value , you can provide only [all , this_year , this_month , this_week , this_day'],400);
             }
         } else {
             return response()->json(['message' => 'Please provide either a valid filter or from->to dates'], 400);
@@ -541,12 +545,17 @@ class SaleInvoiceController extends Controller
 
         $saleInvoices = $query->orderBy('created_at' , 'desc')-> get();
         if ($saleInvoices->isEmpty()) {
-            return response()->json(['message' => 'No sale invoices found for date you provided.']);
+            return response()->json(['message' => 'No sale invoices found for date you provided.'],404);
         }
+        $totalPriceForAllInvoices = $saleInvoices->sum('total_price');
+        // $allTotalPrice = $saleInvoices
         return response()->json([
-            'message' => 'sale_invoices retrieved successfully',
+            'message' => 'sale_invoices in  retrieved successfully',
+            'duration' => $this->getDateRange($filter , $from , $to) ,
             'count' => $saleInvoices->count(),
+            'All_total_prices' => $totalPriceForAllInvoices ,
             'sale_invoices' => SaleInvoiceResource::collection($saleInvoices)
-        ]);
+        ],200);
     }
+    
 }

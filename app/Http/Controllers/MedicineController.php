@@ -70,6 +70,7 @@ class MedicineController extends Controller
 
         ], 200);
     }
+    
     //____________________________________________________________________________________________________________________________
 
     public function searchForMedicine(Request $request)
@@ -192,7 +193,7 @@ class MedicineController extends Controller
             ], 404);
         }
 
-
+        
         $validator = Validator::make($request->all(), [
             'scientific_name' => [
                 'sometimes',

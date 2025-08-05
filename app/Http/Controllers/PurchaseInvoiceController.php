@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\DateRange;
 use App\Http\Requests\addBatchesToPurchaseInvoiceRequest;
 use App\Http\Requests\CreatePurchaseInvoiceRequest;
 use App\Http\Requests\editBatchesInPurchaseInvoiceequest;
@@ -441,6 +442,8 @@ class PurchaseInvoiceController extends Controller
 
 
     public function addBatchesToPurchaseInvoice($value, addBatchesToPurchaseInvoiceRequest $request)
+
+
     {
         $purchaseInvoice = PurchaseInvoice::where('id', $value)
             ->orWhere('invoice_number', $value)->with('batches.medicine')->first();
@@ -553,6 +556,7 @@ class PurchaseInvoiceController extends Controller
             'message' => 'batches have been added and the purchase_invoice has been updated successfully ',
             'purchase_invoice' => new PurchaseInvoiceResource($transaction)
         ], 200);
+    
     }
 
     // __________________________________________________________________________________________________________//
@@ -648,17 +652,17 @@ class PurchaseInvoiceController extends Controller
                 $purchaseInvoice->delete();
                 return response()->json([
                     'message' => 'All batches have been deleted from the purchase_invoice and purchase_invoice now does not have any batch in it , sale_invoice deleted successfully',
-                ]);
+                ],200);
             }
 
             return response()->json([
                 'message' => 'batches you provide have been deleted and purchase invoice have been updated successfully',
                 'purchase_invoice' => new PurchaseInvoiceResource($transaction)
-            ]);
+            ],200);
         } catch (Exception $e) {
             return response()->json([
                 'message' => $e->getMessage()
-            ]);
+            ],400);
         }
     }
 
@@ -674,7 +678,7 @@ class PurchaseInvoiceController extends Controller
         if (!$purchaseInvoice) {
             return response()->json([
                 'message' => 'Purchase invoice not found. make sure that your are sending id or invoice_number correctly',
-            ],404);
+            ], 404);
         }
 
         $validator = Validator::make($request->all(), [
@@ -684,6 +688,7 @@ class PurchaseInvoiceController extends Controller
             'batches.*.purchase_price' => ['sometimes', 'numeric', 'max:1000'],
             'batches.*.expiration_date' => ['sometimes', 'date'],
         ]);
+
 
 
 
@@ -698,7 +703,7 @@ class PurchaseInvoiceController extends Controller
         if ($purchaseInvoice->batches->isEmpty()) {
             return response()->json([
                 'message' => 'The purchase invoice does not have any batches.'
-            ],404);
+            ], 404);
         }
 
         $validated = $validator->validated();
@@ -741,7 +746,7 @@ class PurchaseInvoiceController extends Controller
 
                         $medicine->quantity = $medicine->batches->filter(
                             fn($batch) => $batch->expiration_date > now() && $batch->disabled == false
-                        )->sum('quantity') ;
+                        )->sum('quantity');
                         $medicine->selling_price = $batch->purchase_price * 1.1;
                         $medicine->save();
                         $somethingChanged  = true;
@@ -769,22 +774,23 @@ class PurchaseInvoiceController extends Controller
             return response()->json([
                 'message' => 'Batches updated successfully.',
                 'purchase_invoice' => new PurchaseInvoiceResource($transaction)
-            ],200);
+            ], 200);
         } catch (Exception $e) {
             return response()->json([
                 'message' => $e->getMessage()
-            ],400);
+            ], 400);
         }
     }
 
     //_______________________________________________________________________________________________________________
-
+    use DateRange ;
 
     // authorized by admin -> filter invoices by from , to or filter 
     public function showPurchaseInvoicesFilteredByDate(Request $request)
     {
+        
         // dd(Carbon::now()->startOfWeek());
-        $startOfWeek = now()->startOfWeek()->subDays(2);
+        $startOfWeek = now()->startOfWeek(Carbon::SATURDAY);
         $endOfWeek = $startOfWeek->copy()->addDays(6)->endOfDay();
         // dd(now()->startOfWeek());
         // dd(now()->endOfWeek());
@@ -815,9 +821,8 @@ class PurchaseInvoiceController extends Controller
                 if ($from) Carbon::parse($from);
                 if ($to) Carbon::parse($to);
             } catch (Exception $e) {
-                return response()->json(['message' => 'invalid date format , use only YYYY-MM-DD or YYYY']);
+                return response()->json(['message' => 'invalid date format , use only YYYY-MM-DD or YYYY'] ,422);
             }
-
 
 
             if ($from && $to) {
@@ -829,7 +834,7 @@ class PurchaseInvoiceController extends Controller
             }
         } elseif ($filter != '') {
             $matchFilterValid = match ($filter) {
-                'all' => $invoices ,
+                'all' => $invoices,
                 'this_year' => $invoices->whereYear('created_at', now()->year),
                 'this_month' => $invoices->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()]),
                 'this_week' => $invoices->whereBetween('created_at', [$startOfWeek, $endOfWeek]),
@@ -844,19 +849,26 @@ class PurchaseInvoiceController extends Controller
 
         if ($filter) {
             if (!$matchFilterValid) {
-                return response()->json(['message' => 'invalid filter value , you can provide only this_year , this_month , this_week , this_day']);
+                return response()->json(['message' => 'invalid filter value , you can provide only this_year , this_month , this_week , this_day'],400);
             }
         }
 
         $invoices = $invoices->get();
         if ($invoices->isEmpty()) {
-            return response()->json(['message' => 'No purchase invoices found for date you provided.']);
+            return response()->json(['message' => 'No purchase invoices found for date you provided.'],404);
         }
+
+        $totalPriceForAllInvoices = $invoices->sum('total_price');
         $results = PurchaseInvoiceResource::collection($invoices);
         return response()->json([
             'message' => 'purchase_invoice retrieved successfully',
+            'duration' => $this->getDateRange($filter , $from , $to) ,
+            'All_total_prices' => $totalPriceForAllInvoices,
             'count' => $results->count(),
             'purchase_invoices' => $results,
-        ]);
+        ],200);
     }
+
+    
+
 }
