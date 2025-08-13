@@ -23,7 +23,7 @@ class CreatePurchaseInvoiceRequest extends FormRequest
                 'required',
                 'string',
                 'numeric',
-                'digits_between:10,10'
+                'digits_between:5,20'
             ],
             'batches.*.medicine.scientific_name_id' => [
                 

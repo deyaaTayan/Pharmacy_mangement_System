@@ -192,7 +192,7 @@ class StatisticsController extends Controller
                     'medicine_id' => $batch->medicine_id,
                     'trade_name' => $batch->medicine->trade_name,
                     'batch_id' => $batch->id,
-                    'expiration_date' => $batch->expiration_date ,
+                    'expiration_date' => $batch->expiration_date,
                     'purchase_price' => $batch->purchase_price,
                     'quantity' => $batch->quantity,
                     'loss_value' => $loss,

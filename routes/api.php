@@ -129,6 +129,7 @@ Route::middleware('auth:sanctum')->group(function () {
 //*                       Statistics ROUTES => Admin
 //*----------------------------------------------------------------
 
+
 // authorized by admin 
 Route::middleware(['auth:sanctum', 'admin'])->group(function () {
     // filter invoices by from , to or filter 

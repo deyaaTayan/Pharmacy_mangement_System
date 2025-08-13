@@ -17,7 +17,7 @@ class addBatchesToPurchaseInvoiceRequest extends FormRequest
     {
         return [
             'batches' => ['required', 'array', 'min:1'],
-            'batches.*.medicine.barcode' => ['required', 'string'  ,'numeric' , 'digits_between:10,10' ],
+            'batches.*.medicine.barcode' => ['required', 'string'  ,'numeric' , 'digits_between:5,20' ],
             'batches.*.medicine.scientific_name_id' => [
                 'nullable',
                 'integer',

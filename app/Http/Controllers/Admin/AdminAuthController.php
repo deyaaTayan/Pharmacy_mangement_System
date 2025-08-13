@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 class AdminAuthController extends Controller
@@ -17,6 +18,7 @@ class AdminAuthController extends Controller
     public function isAdminExists()
     {
        return User::where('role', 'admin')->exists();
+       
     }
 
     public function register(Request $request)
@@ -28,7 +30,15 @@ class AdminAuthController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
-            'username' => ['required', 'string', 'regex:/^[a-zA-Z0-9_.\s]+$/', 'min:3', 'max:50'],
+              'username' => [
+                'required',
+                'string',
+                'regex:/^[a-zA-Z0-9_.\s]+$/',
+                'min:3',
+                'max:255',
+                Rule::unique('users', 'username') ,
+                // Rule::unique('users', 'username')->where('disabled', 'false')
+            ],
             'password' => ['required', 'string', 'confirmed', Password::min(8)->max(50)->letters()->numbers()],
         ]);
 

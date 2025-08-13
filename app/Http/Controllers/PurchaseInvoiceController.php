@@ -42,6 +42,8 @@ class PurchaseInvoiceController extends Controller
     //     return true;
     // }
 
+
+
     public function checkIfTradeNameAndDoseAreDuplicate($validated)
     {
         $tradeNameAndDose = [];
@@ -556,7 +558,6 @@ class PurchaseInvoiceController extends Controller
             'message' => 'batches have been added and the purchase_invoice has been updated successfully ',
             'purchase_invoice' => new PurchaseInvoiceResource($transaction)
         ], 200);
-    
     }
 
     // __________________________________________________________________________________________________________//
@@ -652,17 +653,17 @@ class PurchaseInvoiceController extends Controller
                 $purchaseInvoice->delete();
                 return response()->json([
                     'message' => 'All batches have been deleted from the purchase_invoice and purchase_invoice now does not have any batch in it , sale_invoice deleted successfully',
-                ],200);
+                ], 200);
             }
 
             return response()->json([
                 'message' => 'batches you provide have been deleted and purchase invoice have been updated successfully',
                 'purchase_invoice' => new PurchaseInvoiceResource($transaction)
-            ],200);
+            ], 200);
         } catch (Exception $e) {
             return response()->json([
                 'message' => $e->getMessage()
-            ],400);
+            ], 400);
         }
     }
 
@@ -783,12 +784,12 @@ class PurchaseInvoiceController extends Controller
     }
 
     //_______________________________________________________________________________________________________________
-    use DateRange ;
+    use DateRange;
 
     // authorized by admin -> filter invoices by from , to or filter 
     public function showPurchaseInvoicesFilteredByDate(Request $request)
     {
-        
+
         // dd(Carbon::now()->startOfWeek());
         $startOfWeek = now()->startOfWeek(Carbon::SATURDAY);
         $endOfWeek = $startOfWeek->copy()->addDays(6)->endOfDay();
@@ -821,7 +822,7 @@ class PurchaseInvoiceController extends Controller
                 if ($from) Carbon::parse($from);
                 if ($to) Carbon::parse($to);
             } catch (Exception $e) {
-                return response()->json(['message' => 'invalid date format , use only YYYY-MM-DD or YYYY'] ,422);
+                return response()->json(['message' => 'invalid date format , use only YYYY-MM-DD or YYYY'], 422);
             }
 
 
@@ -849,26 +850,23 @@ class PurchaseInvoiceController extends Controller
 
         if ($filter) {
             if (!$matchFilterValid) {
-                return response()->json(['message' => 'invalid filter value , you can provide only this_year , this_month , this_week , this_day'],400);
+                return response()->json(['message' => 'invalid filter value , you can provide only this_year , this_month , this_week , this_day'], 400);
             }
         }
 
         $invoices = $invoices->get();
         if ($invoices->isEmpty()) {
-            return response()->json(['message' => 'No purchase invoices found for date you provided.'],404);
+            return response()->json(['message' => 'No purchase invoices found for date you provided.'], 404);
         }
 
         $totalPriceForAllInvoices = $invoices->sum('total_price');
         $results = PurchaseInvoiceResource::collection($invoices);
         return response()->json([
             'message' => 'purchase_invoice retrieved successfully',
-            'duration' => $this->getDateRange($filter , $from , $to) ,
+            'duration' => $this->getDateRange($filter, $from, $to),
             'All_total_prices' => $totalPriceForAllInvoices,
             'count' => $results->count(),
             'purchase_invoices' => $results,
-        ],200);
+        ], 200);
     }
-
-    
-
 }
