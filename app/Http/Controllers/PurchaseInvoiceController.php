@@ -159,7 +159,7 @@ class PurchaseInvoiceController extends Controller
         // if barcode not exist the another fields must be required .
         $this->checkIfBarcodeExist($validated);
 
-
+        
         $duplicate = $this->checkIfTradeNameAndDoseAreDuplicate($validated);
         if ($duplicate['duplicate']) {
             return response()->json([

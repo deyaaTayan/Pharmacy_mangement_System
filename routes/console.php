@@ -9,5 +9,5 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote')->hourly();
 
 
-Schedule::command('recalculate:quantity')->daily()
+Schedule::command('recalculate:quantity')->everyFiveSeconds()
   ->sendOutputTo(storage_path('logs/recalculate_quantity.log'));

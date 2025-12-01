@@ -15,11 +15,11 @@ class DatabaseSeeder extends Seeder
         
         // $this->call(AdminSeeder::class) ;
         
-        Supplier::create([
-            'name'=> 'ahmed' ,
-            'phone' => '0923456789' ,
-            'address' => 'damascus'
-        ]);
+        // Supplier::create([
+        //     'name'=> 'ahmed' ,
+        //     'phone' => '0923456789' ,
+        //     'address' => 'damascus'
+        // ]);
 
     }
 }

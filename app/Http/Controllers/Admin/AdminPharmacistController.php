@@ -29,7 +29,7 @@ class AdminPharmacistController extends Controller
                 // Rule::unique('users', 'username')->where('disabled', 'false')
             ],
             'password' => ['required', 'confirmed',  Password::min(8)->max(50)->letters()->numbers()],
-            'salary' => ['required', 'numeric', 'min:0', 'max:10000']
+            'salary' => ['required', 'numeric', 'min:0', 'max:100000000']
         ]);
 
         if ($validator->fails()) {
@@ -98,7 +98,7 @@ class AdminPharmacistController extends Controller
         $validator = Validator::make($request->all(), [
             'username' => ['sometimes', 'string', 'regex:/^[a-zA-Z0-9_.\s]+$/', 'min:3', 'max:255', Rule::unique('users', 'username')->ignore($id)],
             'password' => ['sometimes', 'confirmed', Password::min(8)->letters()->numbers()],
-            'salary' => ['sometimes', 'numeric', 'min:0', 'max:10000'],
+            'salary' => ['sometimes', 'numeric', 'min:0', 'max:100000000'],
         ]);
 
         if ($validator->fails()) {

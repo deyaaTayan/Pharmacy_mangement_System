@@ -17,8 +17,7 @@ class AdminAuthController extends Controller
 
     public function isAdminExists()
     {
-       return User::where('role', 'admin')->exists();
-       
+        return  User::where('role', 'admin')->exists();
     }
 
     public function register(Request $request)
@@ -30,13 +29,13 @@ class AdminAuthController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
-              'username' => [
+            'username' => [
                 'required',
                 'string',
                 'regex:/^[a-zA-Z0-9_.\s]+$/',
                 'min:3',
                 'max:255',
-                Rule::unique('users', 'username') ,
+                Rule::unique('users', 'username'),
                 // Rule::unique('users', 'username')->where('disabled', 'false')
             ],
             'password' => ['required', 'string', 'confirmed', Password::min(8)->max(50)->letters()->numbers()],
@@ -52,11 +51,11 @@ class AdminAuthController extends Controller
         $validated = $validator->validated();
 
         $user = User::create([
-            'username' => $validated['username'] ,
+            'username' => $validated['username'],
             'password' => Hash::make($validated['password']),
             'role' => 'admin',
         ]);
-        
+
         $token = $user->createToken('admin-token')->plainTextToken;
         return response()->json([
             'message' => 'admin registered successfully ',

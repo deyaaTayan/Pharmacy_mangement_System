@@ -22,7 +22,8 @@ class MedicineController extends Controller
         $medicines = Medicine::with([
             'batches' => fn($batch) => $batch->where('expiration_date', '>', now())
                 ->where('disabled', false)
-        ])
+        ])->where('quantity', '>', 0)
+
             ->orderBy('trade_name', 'asc')
             ->get();
 
@@ -70,7 +71,7 @@ class MedicineController extends Controller
 
         ], 200);
     }
-    
+
     //____________________________________________________________________________________________________________________________
 
     public function searchForMedicine(Request $request)
@@ -193,7 +194,7 @@ class MedicineController extends Controller
             ], 404);
         }
 
-        
+
         $validator = Validator::make($request->all(), [
             'scientific_name' => [
                 'sometimes',
@@ -312,6 +313,7 @@ class MedicineController extends Controller
 
         $onlyExpiredBatches = $medicines
             ->whereHas('batches', fn($b) => $b->where('expiration_date', '<=', now())->where('disabled', false))
+
             ->with(['batches' => fn($b) => $b->where('expiration_date', '<=', now())->where('disabled', false)])
             ->get();
         if ($onlyExpiredBatches->isEmpty()) {
@@ -320,6 +322,7 @@ class MedicineController extends Controller
             ], 404);
         }
 
+        
         $resource = MedicineResource::collection($onlyExpiredBatches);
         $resource->each(function ($res) {
             $res->includeBatches = true;
@@ -331,6 +334,7 @@ class MedicineController extends Controller
         return response()->json(
             [
                 'message' => 'Medicine with expired batches retrieved successfully (total expired batches: ' . $totalExpiredBatches . ')',
+
                 'medicine-count' => $onlyExpiredBatches->count(),
                 'expired_batches' =>  $resource
             ],
@@ -345,7 +349,7 @@ class MedicineController extends Controller
         if (!$batch) {
             return response()->json([
                 'message' => 'batch not found or is already deleted!'
-            ],404);
+            ], 404);
         }
 
         if ($batch->expiration_date > now()) {
@@ -356,7 +360,7 @@ class MedicineController extends Controller
             ]);
             return response()->json([
                 'message' => 'you cannot delete (non-expired) batch !'
-            ],403);
+            ], 403);
         }
 
         $batch->disabled = true;
@@ -364,6 +368,6 @@ class MedicineController extends Controller
 
         return response()->json([
             'message' => 'batch has been deleted successfully',
-        ],200);
+        ], 200);
     }
 }

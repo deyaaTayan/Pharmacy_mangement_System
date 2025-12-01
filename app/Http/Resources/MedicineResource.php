@@ -24,7 +24,8 @@ class MedicineResource extends JsonResource
             'manufacturer_name' => $this->manufacturer_name,
             'type' => $this->type,
             'dose' => $this->dose,
-            'available_quantity' => $this->quantity,
+            'available_quantity' => $this->quantity ,
+            
             'selling_price' => $this->selling_price
         ];
         if ($this->includeBatches) {
